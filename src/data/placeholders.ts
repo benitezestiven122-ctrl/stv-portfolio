@@ -13,8 +13,11 @@ export function placeholderCard(slug: string): Media {
   return placeholderImage('cards', slug);
 }
 
-export function placeholderModel(slug: string): Media {
-  return { kind: 'model', src: placeholderPath('models', slug, 'glb') };
+// Task 4 generates only .webp images, so no .glb exists. A model placeholder is a
+// typed `model` with an EMPTY src: the 3D layer must treat src === '' as "missing"
+// and render the poster image at placeholderPath('models', slug) instead.
+export function placeholderModel(_slug: string): Media {
+  return { kind: 'model', src: '' };
 }
 
 export function placeholderCover(projectSlug: string): Media {

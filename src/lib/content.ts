@@ -20,7 +20,7 @@ export async function getSite(l: Locale): Promise<Site> {
       body: l === 'es'
         ? 'Texto de ejemplo: aquí irá la presentación del estudio.'
         : 'Sample text: the studio introduction will go here.',
-      media: withPlaceholder(null, 'image', 'about')
+      media: withPlaceholder(null, 'image', 'about', 'cards')
     },
     contact: { email: 'hola@example.com', links: [] }
   };
@@ -34,8 +34,8 @@ export async function getDisciplines(l: Locale): Promise<Discipline[]> {
     legend: d.legend[l],
     stats: d.stats[l],
     skills: d.skills,
-    card: withPlaceholder(placeholderCard(d.slug), 'image', `${d.slug}-card`),
-    model: withPlaceholder(placeholderModel(d.slug), 'model', d.slug)
+    card: withPlaceholder(placeholderCard(d.slug), 'image', d.slug, 'cards'),
+    model: withPlaceholder(placeholderModel(d.slug), 'model', d.slug, 'models')
   }));
 }
 

@@ -38,15 +38,35 @@ describe('content layer', () => {
     expect(withPlaceholder({ kind: 'video', src: '', poster: '' }, 'video', 'x').kind).toBe('image');
   });
 
-  test('model placeholder es .glb, no .webp', () => {
-    const m = withPlaceholder(null, 'model', 'x') as any;
-    expect(m.kind).toBe('model');
-    expect(m.src).toMatch(/\.glb$/);
+  test('model placeholder es model tipado con src vacio (sin .glb inexistente)', () => {
+    expect(withPlaceholder(null, 'model', 'x')).toEqual({ kind: 'model', src: '' });
+  });
+
+  test('el kind del slot gana sobre el kind del CMS', () => {
+    const img = { kind: 'image', src: '/a.png', alt: 'a' } as const;
+    expect(withPlaceholder(img, 'model', 'x')).toEqual({ kind: 'model', src: '' });
+    expect(withPlaceholder(img, 'youtube', 'x', 'projects')).toEqual({ kind: 'image', src: '/placeholders/projects/x.webp', alt: 'x' });
+    expect(withPlaceholder({ kind: 'model', src: '/m.glb' }, 'image', 'x', 'gallery')).toEqual({ kind: 'image', src: '/placeholders/gallery/x.webp', alt: 'x' });
+  });
+
+  test('fallbacks usan la categoria real, sin duplicar key', () => {
+    expect((withPlaceholder(null, 'image', '3d', 'cards') as any).src).toBe('/placeholders/cards/3d.webp');
+    expect((withPlaceholder(null, 'image', 'p-1', 'projects') as any).src).toBe('/placeholders/projects/p-1.webp');
+    expect((withPlaceholder({ kind: 'video', src: '', poster: '' }, 'video', 'p-1', 'gallery') as any).src).toBe('/placeholders/gallery/p-1.webp');
+    expect((withPlaceholder({ kind: 'youtube', id: 'a', poster: '' }, 'youtube', 'p', 'projects') as any).poster).toBe('/placeholders/projects/p.webp');
+    expect((withPlaceholder(null, 'image', '3d') as any).src).not.toMatch(/\/images\//);
+  });
+
+  test('card y model de disciplina siguen la convencion', async () => {
+    for (const d of await getDisciplines('es')) {
+      expect((d.card as any).src).toBe(`/placeholders/cards/${d.slug}.webp`);
+      expect(d.model).toEqual({ kind: 'model', src: '' });
+    }
   });
 
   test('path de placeholder no duplica la key', () => {
     const src = (withPlaceholder(null, 'image', 'abc') as any).src as string;
-    expect(src).toBe('/placeholders/images/abc.webp');
+    expect(src).toBe('/placeholders/cards/abc.webp');
   });
 
   test('withPlaceholder no lanza con null/undefined/campos nulos', () => {
