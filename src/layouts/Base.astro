@@ -21,7 +21,7 @@ const otherLocale = locale === 'es' ? 'en' : 'es';
     <title>{title}</title>
     <link rel="alternate" href={`/${otherLocale}/`} hreflang={otherLocale} />
   </head>
-  <body class="min-h-screen bg-[#160a1a] text-[#78c0e0]">
+  <body class="min-h-screen" style="background-color: var(--stv-coffee); color: var(--stv-sky);">
     <slot />
   </body>
 </html>
