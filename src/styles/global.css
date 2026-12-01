@@ -1,0 +1,70 @@
+@font-face {
+  font-family: 'Sarpanch';
+  src: url('/fonts/Sarpanch-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Sarpanch';
+  src: url('/fonts/Sarpanch-Medium.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Sarpanch';
+  src: url('/fonts/Sarpanch-SemiBold.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Sarpanch';
+  src: url('/fonts/Sarpanch-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Sarpanch';
+  src: url('/fonts/Sarpanch-ExtraBold.woff2') format('woff2');
+  font-weight: 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Sarpanch';
+  src: url('/fonts/Sarpanch-Black.woff2') format('woff2');
+  font-weight: 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --stv-sky: #78c0e0;
+  --stv-bell: #449dd1;
+  --stv-persian: #192bc2;
+  --stv-coffee: #160a1a;
+  --stv-amaranth: #9c0d38;
+}
+
+@theme (
+  --color-stv-sky: #78c0e0,
+  --color-stv-bell: #449dd1,
+  --color-stv-persian: #192bc2,
+  --color-stv-coffee: #160a1a,
+  --color-stv-amaranth: #9c0d38,
+  --font-family-display: 'Sarpanch', system-ui, sans-serif,
+  --font-family-sans: 'Sarpanch', system-ui, sans-serif
+) {
+}
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;

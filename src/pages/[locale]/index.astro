@@ -1,0 +1,19 @@
+---
+import Base from '../../layouts/Base.astro';
+import type { Locale } from '../../lib/shared';
+
+export function getStaticPaths() {
+  return [
+    { params: { locale: 'es' }, props: { locale: 'es' as Locale } },
+    { params: { locale: 'en' }, props: { locale: 'en' as Locale } }
+  ];
+}
+
+const { locale } = Astro.props;
+---
+
+<Base locale={locale} title="STV Motions">
+  <main>
+    <h1>STV Motions</h1>
+  </main>
+</Base>

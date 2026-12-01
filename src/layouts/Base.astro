@@ -1,0 +1,27 @@
+---
+import type { Locale } from '../lib/shared';
+import '../styles/global.css';
+
+interface Props {
+  locale: Locale;
+  title: string;
+}
+
+const { locale, title } = Astro.props;
+const otherLocale = locale === 'es' ? 'en' : 'es';
+---
+
+<!doctype html>
+<html lang={locale}>
+  <head>
+    <meta charset="utf-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width" />
+    <meta name="generator" content={Astro.generator} />
+    <title>{title}</title>
+    <link rel="alternate" href={`/${otherLocale}/`} hreflang={otherLocale} />
+  </head>
+  <body class="min-h-screen bg-[#160a1a] text-[#78c0e0]">
+    <slot />
+  </body>
+</html>
