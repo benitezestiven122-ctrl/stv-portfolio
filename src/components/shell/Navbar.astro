@@ -1,0 +1,199 @@
+---
+import { t } from '../../i18n/ui';
+import type { Locale } from '../../lib/shared';
+import LocaleSwitch from './LocaleSwitch.astro';
+import ContactCta from './ContactCta.astro';
+
+interface Props {
+  locale: Locale;
+  detail?: boolean;
+}
+
+const { locale, detail = false } = Astro.props;
+---
+
+<nav class="stv-navbar" data-navbar>
+  <div class="stv-navbar__inner">
+    <a href={`/${locale}/`} class="stv-navbar__logo" aria-label="STV Motions">
+      <img src="/brand/logotipo.png" alt="STV Motions" width="120" height="40" />
+    </a>
+
+    <ul class="stv-navbar__links">
+      <li><a href={`/${locale}/#intro`}><span class="stv-navbar__num">01</span>{t(locale, 'nav.intro')}</a></li>
+      <li><a href={`/${locale}/#about`}><span class="stv-navbar__num">02</span>{t(locale, 'nav.about')}</a></li>
+      <li><a href={`/${locale}/#disciplines`}><span class="stv-navbar__num">03</span>{t(locale, 'nav.disciplines')}</a></li>
+      <li><a href={`/${locale}/#contacto`}><span class="stv-navbar__num">04</span>{t(locale, 'nav.contact')}</a></li>
+    </ul>
+
+    <div class="stv-navbar__right">
+      <LocaleSwitch locale={locale} />
+      <button class="stv-navbar__menu-toggle" data-menu-toggle aria-label="Menu" aria-expanded="false">
+        <span></span>
+        <span></span>
+      </button>
+    </div>
+  </div>
+
+  <div class="stv-navbar__mobile-menu" data-mobile-menu hidden>
+    <ul>
+      <li><a href={`/${locale}/#intro`}><span class="stv-navbar__num">01</span>{t(locale, 'nav.intro')}</a></li>
+      <li><a href={`/${locale}/#about`}><span class="stv-navbar__num">02</span>{t(locale, 'nav.about')}</a></li>
+      <li><a href={`/${locale}/#disciplines`}><span class="stv-navbar__num">03</span>{t(locale, 'nav.disciplines')}</a></li>
+      <li><a href={`/${locale}/#contacto`}><span class="stv-navbar__num">04</span>{t(locale, 'nav.contact')}</a></li>
+    </ul>
+  </div>
+</nav>
+<ContactCta locale={locale} detail={detail} />
+
+<style>
+  .stv-navbar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 100;
+    background: rgba(22, 10, 26, 0.85);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid rgba(120, 192, 224, 0.2);
+  }
+
+  .stv-navbar__inner {
+    max-width: 1440px;
+    margin: 0 auto;
+    padding: 1rem 2rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2rem;
+  }
+
+  .stv-navbar__logo img {
+    display: block;
+    height: 32px;
+    width: auto;
+  }
+
+  .stv-navbar__links {
+    display: flex;
+    gap: 2rem;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .stv-navbar__links a {
+    color: var(--stv-sky);
+    text-decoration: none;
+    font-size: 0.875rem;
+    transition: color 0.2s;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .stv-navbar__links a:hover {
+    color: var(--stv-bell);
+  }
+
+  .stv-navbar__num {
+    color: var(--stv-amaranth);
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+
+  .stv-navbar__right {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+  }
+
+  .stv-navbar__locale {
+    color: var(--stv-sky);
+    text-decoration: none;
+    font-size: 0.875rem;
+    font-weight: 600;
+    padding: 0.5rem 1rem;
+    border: 1px solid rgba(120, 192, 224, 0.3);
+    border-radius: 4px;
+    transition: all 0.2s;
+  }
+
+  .stv-navbar__locale:hover {
+    background: rgba(120, 192, 224, 0.1);
+    border-color: var(--stv-sky);
+  }
+
+  .stv-navbar__menu-toggle {
+    display: none;
+    flex-direction: column;
+    gap: 4px;
+    background: none;
+    border: none;
+    cursor: pointer;
+    padding: 0.5rem;
+  }
+
+  .stv-navbar__menu-toggle span {
+    width: 24px;
+    height: 2px;
+    background: var(--stv-sky);
+    transition: transform 0.2s;
+  }
+
+  .stv-navbar__mobile-menu {
+    padding: 1rem 2rem 2rem;
+    background: var(--stv-coffee);
+    border-top: 1px solid rgba(120, 192, 224, 0.2);
+  }
+
+  .stv-navbar__mobile-menu ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .stv-navbar__mobile-menu a {
+    color: var(--stv-sky);
+    text-decoration: none;
+    font-size: 1rem;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.5rem 0;
+  }
+
+  @media (max-width: 768px) {
+    .stv-navbar__links {
+      display: none;
+    }
+
+    .stv-navbar__menu-toggle {
+      display: flex;
+    }
+
+    .stv-navbar__inner {
+      padding: 1rem;
+    }
+  }
+</style>
+
+<script>
+  const toggle = document.querySelector('[data-menu-toggle]');
+  const menu = document.querySelector('[data-mobile-menu]');
+
+  toggle?.addEventListener('click', () => {
+    const expanded = toggle.getAttribute('aria-expanded') === 'true';
+    toggle.setAttribute('aria-expanded', String(!expanded));
+    if (menu) menu.hidden = expanded;
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && menu && !menu.hidden) {
+      menu.hidden = true;
+      toggle?.setAttribute('aria-expanded', 'false');
+    }
+  });
+</script>

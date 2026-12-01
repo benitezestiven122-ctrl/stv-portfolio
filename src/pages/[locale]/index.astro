@@ -1,5 +1,6 @@
 ---
 import Base from '../../layouts/Base.astro';
+import Navbar from '../../components/shell/Navbar.astro';
 import type { Locale } from '../../lib/shared';
 
 export function getStaticPaths() {
@@ -10,10 +11,15 @@ export function getStaticPaths() {
 }
 
 const { locale } = Astro.props;
+const sections = ['intro', 'about', 'disciplines', 'contacto'];
 ---
 
 <Base locale={locale} title="STV Motions">
+  <Navbar locale={locale} />
   <main>
     <h1>STV Motions</h1>
+    {sections.map((id) => (
+      <section id={id} data-section={id} style="min-height: 100vh; padding: 6rem 2rem;"></section>
+    ))}
   </main>
 </Base>

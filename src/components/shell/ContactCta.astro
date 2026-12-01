@@ -1,0 +1,60 @@
+---
+import { t } from '../../i18n/ui';
+import type { Locale } from '../../lib/shared';
+
+interface Props {
+  locale: Locale;
+  /** true on project detail pages, where #contacto lives on the home page */
+  detail?: boolean;
+}
+
+const { locale, detail = false } = Astro.props;
+const href = detail ? `/${locale}/#contacto` : '#contacto';
+---
+
+<div class="stv-cta-bar">
+  <a href={href} class="stv-cta" data-cta="contact">{t(locale, 'cta.contact')}</a>
+</div>
+
+<style>
+  .stv-cta-bar {
+    position: fixed;
+    z-index: 90;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
+    background: linear-gradient(90deg, var(--stv-coffee), var(--stv-persian));
+    border-top: 1px solid rgba(120, 192, 224, 0.3);
+    text-align: center;
+  }
+
+  .stv-cta {
+    display: block;
+    color: var(--stv-sky);
+    font-family: 'Sarpanch', system-ui, sans-serif;
+    font-weight: 700;
+    font-size: 1.125rem;
+    text-decoration: none;
+  }
+
+  @media (min-width: 769px) {
+    .stv-cta-bar {
+      left: auto;
+      right: 2rem;
+      bottom: 2rem;
+      padding: 0;
+      border: 1px solid var(--stv-bell);
+      border-radius: 8px;
+      background: var(--stv-persian);
+    }
+
+    .stv-cta {
+      padding: 0.75rem 1.5rem;
+    }
+
+    .stv-cta:hover {
+      color: #fff;
+    }
+  }
+</style>
