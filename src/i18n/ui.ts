@@ -1,0 +1,53 @@
+import type { Locale } from '../lib/shared';
+
+export type UiKey =
+  | 'cta.contact' | 'nav.intro' | 'nav.about' | 'nav.disciplines' | 'nav.contact'
+  | 'selector.boot' | 'selector.hint'
+  | 'contact.send' | 'contact.ok' | 'contact.error' | 'contact.mailto'
+  | 'project.back';
+
+const translations: Record<Locale, Record<UiKey, string>> = {
+  es: {
+    'cta.contact': 'Contáctame',
+    'nav.intro': 'Intro',
+    'nav.about': 'Acerca de',
+    'nav.disciplines': 'Disciplinas',
+    'nav.contact': 'Contacto',
+    'selector.boot': 'Arrancar',
+    'selector.hint': 'Usar arriba/abajo para navegar, Enter para seleccionar',
+    'contact.send': 'Enviar',
+    'contact.ok': '¡Enviado!',
+    'contact.error': 'Error al enviar',
+    'contact.mailto': 'mailto:',
+    'project.back': 'Volver'
+  },
+  en: {
+    'cta.contact': 'Contact me',
+    'nav.intro': 'Intro',
+    'nav.about': 'About',
+    'nav.disciplines': 'Disciplines',
+    'nav.contact': 'Contact',
+    'selector.boot': 'Boot',
+    'selector.hint': 'Use up/down to navigate, Enter to select',
+    'contact.send': 'Send',
+    'contact.ok': 'Sent!',
+    'contact.error': 'Send error',
+    'contact.mailto': 'mailto:',
+    'project.back': 'Back'
+  }
+};
+
+export function t(locale: Locale, key: UiKey): string {
+  return translations[locale][key] ?? key;
+}
+
+export function altLocalePath(path: string, to: Locale): string {
+  const from = path.replace(/\/$/, '').split('/');
+  const current = from[1] === 'en' ? 'en' : 'es';
+
+  if (to === current) {
+    return path.replace(/\/$/, '') + '/';
+  }
+
+  return path.replace(`/${current}/`, `/${to}/`);
+}
