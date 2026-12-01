@@ -54,17 +54,35 @@
   --stv-amaranth: #9c0d38;
 }
 
-@theme (
-  --color-stv-sky: #78c0e0,
-  --color-stv-bell: #449dd1,
-  --color-stv-persian: #192bc2,
-  --color-stv-coffee: #160a1a,
-  --color-stv-amaranth: #9c0d38,
-  --font-family-display: 'Sarpanch', system-ui, sans-serif,
-  --font-family-sans: 'Sarpanch', system-ui, sans-serif
-) {
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
 }
 
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+html {
+  font-family: 'Sarpanch', system-ui, sans-serif;
+  background-color: var(--stv-coffee);
+  color: var(--stv-sky);
+}
+
+body {
+  min-height: 100vh;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-family: 'Sarpanch', system-ui, sans-serif;
+  font-weight: 700;
+  line-height: 1.2;
+  margin: 0;
+}
+
+a {
+  color: var(--stv-bell);
+  text-decoration: none;
+  transition: color 0.2s ease;
+}
+
+a:hover {
+  color: var(--stv-sky);
+}

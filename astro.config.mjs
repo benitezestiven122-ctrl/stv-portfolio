@@ -15,11 +15,8 @@ export default defineConfig({
   integrations: [react()],
   vite: {
     css: {
-      preprocessorOptions: {
-        scss: {
-          additionalData: `@import './src/styles/global.css';`
-        }
-      }
-    }
+      devSourcemap: true,
+    },
+    plugins: []
   }
 });
