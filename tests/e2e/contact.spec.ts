@@ -4,6 +4,7 @@ const SUBMIT = 'https://api.web3forms.com/submit';
 
 async function fill(page: import('@playwright/test').Page, email: string) {
   await page.goto('/es/#contacto');
+  await page.locator('#contacto astro-island:not([ssr])').waitFor({ state: 'attached' });
   const form = page.locator('#contacto form');
   await form.locator('[name=name]').fill('Ana');
   await form.locator('[name=email]').fill(email);

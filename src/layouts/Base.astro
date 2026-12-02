@@ -1,5 +1,6 @@
 ---
 import type { Locale } from '../lib/shared';
+import { altLocalePath } from '../i18n/ui';
 import { ClientRouter } from 'astro:transitions';
 import '../styles/global.css';
 
@@ -10,6 +11,14 @@ interface Props {
 
 const { locale, title } = Astro.props;
 const otherLocale = locale === 'es' ? 'en' : 'es';
+const site = Astro.site ?? new URL('https://stv-motions.pages.dev');
+const path = Astro.url.pathname;
+const abs = (l: Locale) => new URL(altLocalePath(path, l), site).href;
+const canonical = abs(locale);
+const description = locale === 'es'
+  ? 'STV Motions: portafolio de motion graphics, 3D y video.'
+  : 'STV Motions: motion graphics, 3D and video portfolio.';
+const ogImage = new URL('/placeholders/og/og.png', site).href;
 ---
 
 <!doctype html>
@@ -21,7 +30,20 @@ const otherLocale = locale === 'es' ? 'en' : 'es';
     <meta name="generator" content={Astro.generator} />
     <title>{title}</title>
     <ClientRouter />
-    <link rel="alternate" href={`/${otherLocale}/`} hreflang={otherLocale} />
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <link rel="alternate" href={abs('es')} hreflang="es" />
+    <link rel="alternate" href={abs('en')} hreflang="en" />
+    <link rel="alternate" href={abs('es')} hreflang="x-default" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="STV Motions" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:locale" content={locale === 'es' ? 'es_ES' : 'en_US'} />
+    <meta property="og:locale:alternate" content={otherLocale === 'es' ? 'es_ES' : 'en_US'} />
+    <meta property="og:image" content={ogImage} />
+    <meta name="twitter:card" content="summary_large_image" />
   </head>
   <body class="min-h-screen" style="background-color: var(--stv-coffee); color: var(--stv-sky);">
     <slot />

@@ -291,9 +291,9 @@ test('cada cable tiene ≥4 puntos y empieza en una consola o monitor', ...);
 
 **Files:** Create `wrangler.toml`, `docs/DEPLOY.md`, `.env.example`, `public/robots.txt`; Modify `Base.astro` (meta OG, favicon, `hreflang`).
 
-- [ ] **Step 1:** `npm run build` sin errores; `npx vitest run` y `npx playwright test` en verde (desktop y móvil).
-- [ ] **Step 2:** Lighthouse móvil en `/es/`: Accessibility ≥ 90, Best Practices ≥ 90; LCP del poster < 3 s en "Slow 4G".
-- [ ] **Step 3:** `docs/DEPLOY.md`: crear proyecto en Cloudflare Pages (`npm run build`, salida `dist`), variables `SANITY_PROJECT_ID`, `SANITY_DATASET`, `PUBLIC_WEB3FORMS_KEY`; deploy hook de Cloudflare + webhook de Sanity al publicar.
+- [x] **Step 1:** `npm run build` sin errores; `npx vitest run` y `npx playwright test` en verde (desktop y móvil).
+- [x] **Step 2:** Lighthouse móvil en `/es/`: Accessibility ≥ 90, Best Practices ≥ 90; LCP del poster < 3 s en "Slow 4G".
+- [x] **Step 3:** `docs/DEPLOY.md`: crear proyecto en Cloudflare Pages (`npm run build`, salida `dist`), variables `SANITY_PROJECT_ID`, `SANITY_DATASET`, `PUBLIC_WEB3FORMS_KEY`; deploy hook de Cloudflare + webhook de Sanity al publicar.
 - [ ] **Step 4:** `npx wrangler pages deploy dist` (lo ejecuta el usuario con su cuenta). Commit `chore: deploy`.
 
 ## Paralelismo (flujo multiagente)

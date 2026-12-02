@@ -94,3 +94,19 @@ a:hover {
     animation: none !important;
   }
 }
+
+
+/* About media: Tailwind is not wired in this project, so size the media here.
+   Inline styles from ScrollExpansion (width/height) override these defaults. */
+[data-about-media] {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+}
+
+[data-about-media] :is(video, img, iframe) {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
