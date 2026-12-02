@@ -70,6 +70,13 @@ const FLOOR_Y = FLOOR;
 const CHAIR_NDC_Y = -0.5;
 /** Distance from the closing-shot eye to the title plane. */
 const TITLE_DIST = 9;
+/** Pointer follow after the travelling, at full amplitude: look-point and eye shifts (world units). */
+const FOLLOW_LOOK_X = 20 * 0.087;
+const FOLLOW_LOOK_Y = 20 * 0.044;
+const FOLLOW_POS_X = 0.9;
+/** How far that moves the title plane sideways / vertically in view (look point is 20 units out). */
+const FOLLOW_TITLE_SHIFT_X = FOLLOW_POS_X + ((FOLLOW_LOOK_X - FOLLOW_POS_X) / 20) * TITLE_DIST;
+const FOLLOW_TITLE_SHIFT_Y = (FOLLOW_LOOK_Y / 20) * TITLE_DIST;
 const SHOT_SECONDS = 3.5;
 const BG = '#160a1a';
 
@@ -233,14 +240,15 @@ function createGradeMaterial(): ShaderMaterial {
       uniform float uTime;
       uniform vec2 uResolution;
       varying vec2 vUv;
-      float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+      // Hash on wrapped pixel coordinates (< ~600), so operands stay small and the grain stays fine-grained.
+      float hash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
       void main() {
         vec2 off = (vUv - 0.5) * 0.0018;
         vec3 col = vec3(texture2D(tDiffuse, vUv + off).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - off).b);
         col = pow(max(col, 0.0), vec3(0.96)) * 1.04;
-        float v = smoothstep(1.3, 0.35, length((vUv - 0.5) * vec2(1.2, 1.0)) * 1.25);
+        float v = 1.0 - smoothstep(0.35, 1.3, length((vUv - 0.5) * vec2(1.2, 1.0)) * 1.25);
         col *= mix(0.7, 1.0, v);
-        col += (hash(vUv * uResolution + fract(uTime * 7.0) * 91.0) - 0.5) * 0.035;
+        col += (hash(mod(vUv * uResolution, 512.0) + fract(uTime * 7.0) * 91.0) - 0.5) * 0.035;
         gl_FragColor = vec4(col, 1.0);
       }
     `,
@@ -271,6 +279,8 @@ export async function createIntro(canvas: HTMLCanvasElement, opts: IntroOptions)
   let syncLoop: () => void = () => {};
   const crtMaterials: ShaderMaterial[] = [];
   let debugHook: object | null = null;
+  // Resolves the debug 'done' promise; dispose() settles it so nothing waits forever.
+  let settleDone: () => void = () => {};
 
   const dispose = () => {
     if (disposed) return;
@@ -298,6 +308,7 @@ export async function createIntro(canvas: HTMLCanvasElement, opts: IntroOptions)
     const w = window as unknown as { __intro?: object };
     if (debugHook && w.__intro === debugHook) delete w.__intro;
     debugHook = null;
+    settleDone();
   };
 
   const onLost = (e: Event) => {
@@ -547,6 +558,9 @@ export async function createIntro(canvas: HTMLCanvasElement, opts: IntroOptions)
     let resolveDone: () => void = () => {};
     const done = new Promise<void>((r) => (resolveDone = r));
     let isDone = false;
+    settleDone = resolveDone;
+    let followX = 1;
+    let followY = 1;
 
     const frame = (dt: number) => {
       clock += dt;
@@ -559,10 +573,9 @@ export async function createIntro(canvas: HTMLCanvasElement, opts: IntroOptions)
       look.lerpVectors(startLook, endLook, k);
       if (!reduced && camT >= SHOT_SECONDS) {
         smooth.lerp(pointer, 1 - Math.pow(0.9, dt * 60));
-        const dist = 20;
-        look.x -= smooth.x * dist * 0.087;
-        look.y -= smooth.y * dist * 0.044;
-        pos.x -= smooth.x * 0.9;
+        look.x -= smooth.x * FOLLOW_LOOK_X * followX;
+        look.y -= smooth.y * FOLLOW_LOOK_Y * followY;
+        pos.x -= smooth.x * FOLLOW_POS_X * followX;
       }
       camera.position.copy(pos);
       camera.lookAt(look);
@@ -617,6 +630,11 @@ export async function createIntro(canvas: HTMLCanvasElement, opts: IntroOptions)
       const heightShare = tall ? 0.34 : 0.3;
       const scale = Math.min((widthShare * 2 * halfW) / wordWidth, (heightShare * 2 * halfH) / blockH);
       title.scale.setScalar(scale);
+      // Pointer follow may not push the title out of frame: scale its amplitude to the side and top
+      // margins left around the block (tall screens keep only a small parallax).
+      const marginX = halfW - (scale * wordWidth) / 2;
+      followX = clamp((0.85 * marginX) / FOLLOW_TITLE_SHIFT_X, 0, 1);
+      followY = clamp((0.85 * 0.16 * halfH) / FOLLOW_TITLE_SHIFT_Y, 0, 1);
       // Block top just under the navbar (8 % of the height from the top edge).
       const topY = (1 - 2 * 0.08) * halfH;
       const yCam = topY - blockTop * scale;
@@ -710,6 +728,7 @@ export async function createIntro(canvas: HTMLCanvasElement, opts: IntroOptions)
         }
         return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
       };
+      const cableCurves = station.cables.map((pts) => new CatmullRomCurve3(pts.map((p) => new Vector3(p[0], p[1], p[2]))));
       const inFrame = (p: Vector3) => Math.abs(p.x) <= 1 && Math.abs(p.y) <= 1 && p.z > -1 && p.z < 1;
       debugHook = {
         quality,
@@ -725,8 +744,26 @@ export async function createIntro(canvas: HTMLCanvasElement, opts: IntroOptions)
           v.copy(chairCentre).project(camera);
           return { visible: inFrame(v), ...toCss(v) };
         },
+        /**
+         * Cables that visibly cross the frame: sampled along the curve, at least 2 samples in frame
+         * and at least 40 CSS px of on-screen length inside the frame.
+         */
         cablesInView: () =>
-          station.cables.filter((pts) => pts.some((p) => inFrame(v.set(p[0], p[1], p[2]).project(camera)))).length,
+          cableCurves.filter((curve) => {
+            let inside = 0;
+            let length = 0;
+            let prev: { x: number; y: number } | null = null;
+            for (let i = 0; i <= 48; i++) {
+              curve.getPoint(i / 48, v).project(camera);
+              if (!inFrame(v)) { prev = null; continue; }
+              const c = toCss(v);
+              inside++;
+              if (prev) length += Math.hypot(c.x - prev.x, c.y - prev.y);
+              prev = c;
+            }
+            return inside >= 2 && length >= 40;
+          }).length,
+        follow: () => ({ x: smooth.x, y: smooth.y }),
       };
       (window as unknown as { __intro?: object }).__intro = debugHook;
     }

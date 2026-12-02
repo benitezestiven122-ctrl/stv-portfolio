@@ -28,7 +28,8 @@ type Tier = {
 };
 const TIERS: Record<Quality, Tier> = {
   high: { rows: 5, cols: 8, arc: Math.PI * 0.72, consoles: 6, cables: { hanging: 14, drapes: 14, falls: 10, runs: 10 } },
-  low: { rows: 3, cols: 4, arc: Math.PI * 0.42, consoles: 2, cables: { hanging: 5, drapes: 4, falls: 4, runs: 2 } },
+  // low: 19 cables, slack over the order's ≥15 visible in frame (supersedes the plan's ≤15 cap).
+  low: { rows: 3, cols: 4, arc: Math.PI * 0.42, consoles: 2, cables: { hanging: 6, drapes: 5, falls: 5, runs: 3 } },
   reduced: { rows: 3, cols: 3, arc: Math.PI * 0.4, consoles: 2, cables: { hanging: 3, drapes: 2, falls: 2, runs: 1 } },
 };
 

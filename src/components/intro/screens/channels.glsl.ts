@@ -62,7 +62,7 @@ export const CHANNELS_GLSL = /* glsl */ `
       col += C_SKY * 1.4 * smoothstep(0.42, 0.5, max(l.x, l.y)) * clamp(2.0 / z, 0.0, 1.0);
     }
     float r = length(p * vec2(1.6, 1.0) - vec2(0.0, 0.12));
-    float ring = smoothstep(0.012, 0.0, abs(r - 0.18 - 0.02 * sin(t * 2.0)));
+    float ring = 1.0 - smoothstep(0.0, 0.012, abs(r - 0.18 - 0.02 * sin(t * 2.0)));
     float ang = atan(p.y - 0.12, p.x * 1.6);
     ring *= step(0.0, sin(ang * 6.0 + t * 2.0));
     return col + C_ASCII * ring * 1.2;

@@ -18,8 +18,8 @@ export const AQUARIUM_GLSL = /* glsl */ `
       float x = fract(h11(fi + 3.0) + t * speed * dir);
       float y = 0.15 + 0.7 * h11(fi + 5.0) + 0.04 * sin(t * (0.6 + h11(fi)) + fi);
       float size = 0.004 + 0.004 * h11(fi + 7.0);
-      acc += smoothstep(size * 1.8, 0.0, length((uv - vec2(x, y)) * vec2(1.6, 1.0)));
-      acc += 0.5 * smoothstep(size * 1.2, 0.0, length((uv - vec2(x - dir * 0.012, y)) * vec2(1.6, 1.0)));
+      acc += 1.0 - smoothstep(0.0, size * 1.8, length((uv - vec2(x, y)) * vec2(1.6, 1.0)));
+      acc += 0.5 * (1.0 - smoothstep(0.0, size * 1.2, length((uv - vec2(x - dir * 0.012, y)) * vec2(1.6, 1.0))));
     }
     return acc;
   }

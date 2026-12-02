@@ -96,6 +96,7 @@ type IntroDebug = {
   titleBounds(): { logo: Box | null; title: Box | null };
   chairOnScreen(): { visible: boolean; x: number; y: number };
   cablesInView(): number;
+  follow(): { x: number; y: number };
   quality: string;
 };
 
@@ -131,7 +132,7 @@ for (const vp of VIEWPORTS) {
       expect(t.y + t.h).toBeLessThanOrEqual(r.h);
       // Logo is big and above the word.
       expect(l.w).toBeGreaterThanOrEqual(0.6 * t.w);
-      expect(l.y + l.h).toBeLessThanOrEqual(t.y + t.h * 0.25);
+      expect(l.y + l.h).toBeLessThanOrEqual(t.y + 1);
       expect(l.y).toBeGreaterThanOrEqual(0);
       // The chair is on screen, in the lower third.
       expect(r.chair.visible).toBe(true);
@@ -141,6 +142,59 @@ for (const vp of VIEWPORTS) {
       expect(r.cables).toBeGreaterThanOrEqual(15);
       mkdirSync('tests/e2e/__screens__', { recursive: true });
       await page.locator(CANVAS).screenshot({ path: vp.shot });
+    });
+
+    test(`pointer follow keeps the title inside the canvas (${vp.name})`, async ({ page }, info) => {
+      test.skip(info.project.name !== 'chromium', 'viewport is fixed per test; one project is enough');
+      test.setTimeout(60_000);
+      await page.goto('/es/?introDebug');
+      await expect(page.locator(CANVAS)).toHaveAttribute('data-ready', 'true', { timeout: 8000 });
+      await page.waitForFunction(() => !!(window as unknown as { __intro?: IntroDebug }).__intro);
+      await page.evaluate(() => (window as unknown as { __intro: IntroDebug }).__intro.done);
+
+      const settle = (target: number) =>
+        page.waitForFunction((t) => Math.abs((window as unknown as { __intro: IntroDebug }).__intro.follow().x - t) < 0.02, target);
+      const assertInside = async (label: string) => {
+        const r = await page.evaluate(() => {
+          const c = document.querySelector('canvas[data-scene="intro"]') as HTMLCanvasElement;
+          return { ...(window as unknown as { __intro: IntroDebug }).__intro.titleBounds(), w: c.clientWidth, h: c.clientHeight };
+        });
+        for (const b of [r.title!, r.logo!]) {
+          expect(b.x, label).toBeGreaterThanOrEqual(0);
+          expect(b.y, label).toBeGreaterThanOrEqual(0);
+          expect(b.x + b.w, label).toBeLessThanOrEqual(r.w);
+          expect(b.y + b.h, label).toBeLessThanOrEqual(r.h);
+        }
+      };
+
+      const mid = vp.height / 2;
+      for (const [x, label] of [[0, 'mouse far left'], [vp.width - 1, 'mouse far right']] as const) {
+        await page.mouse.move(x, mid, { steps: 4 });
+        await settle((x / vp.width) * 2 - 1);
+        await assertInside(label);
+      }
+      // Corners too (vertical follow).
+      for (const [x, y, label] of [[0, 0, 'top-left'], [vp.width - 1, vp.height - 1, 'bottom-right']] as const) {
+        await page.mouse.move(x, y, { steps: 4 });
+        await settle((x / vp.width) * 2 - 1);
+        await assertInside(label);
+      }
+      if (vp.name === 'mobile') {
+        // Touch drag: same pointermove path, pointerType touch, ending at each edge.
+        for (const [x, label] of [[0, 'touch drag to left edge'], [vp.width - 1, 'touch drag to right edge']] as const) {
+          await page.evaluate(
+            ({ x, y, w }) => {
+              for (let i = 0; i <= 6; i++) {
+                const cx = w / 2 + ((x - w / 2) * i) / 6;
+                window.dispatchEvent(new PointerEvent('pointermove', { clientX: cx, clientY: y, pointerType: 'touch', bubbles: true }));
+              }
+            },
+            { x, y: mid, w: vp.width },
+          );
+          await settle((x / vp.width) * 2 - 1);
+          await assertInside(label);
+        }
+      }
     });
   });
 }

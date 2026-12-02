@@ -16,7 +16,8 @@ describe('station generator', () => {
     expect(hi.monitors.length).toBeGreaterThanOrEqual(24);
     expect(lo.monitors.length).toBeLessThanOrEqual(12);
     expect(hi.cables.length).toBeGreaterThanOrEqual(40);
-    expect(lo.cables.length).toBeLessThanOrEqual(15);
+    // Controller ruling: the order's "≥15 visible in low" supersedes the plan's ≤15 cap.
+    expect(lo.cables.length).toBeLessThanOrEqual(20);
   });
 
   test('todas las pantallas miran hacia el foco (silla)', () => {
@@ -116,7 +117,8 @@ describe('composición del spec (§5.2)', () => {
     }
   });
 
-  test('low tiene exactamente 15 cables (mínimo visible del spec, máximo del plan)', () => {
-    expect(lo.cables.length).toBe(15);
+  test('low genera holgura sobre los 15 cables visibles que pide la orden', () => {
+    expect(lo.cables.length).toBeGreaterThanOrEqual(18);
+    expect(lo.cables.length).toBeLessThanOrEqual(20);
   });
 });

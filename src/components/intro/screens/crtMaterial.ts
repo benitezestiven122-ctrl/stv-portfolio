@@ -65,10 +65,12 @@ const FRAGMENT = /* glsl */ `
     col.r = channel(id, cuv + vec2(ab, 0.0), t).r;
     col.g = channel(id, cuv, t).g;
     col.b = channel(id, cuv - vec2(ab, 0.0), t).b;
-    col *= 0.82 + 0.18 * sin(cuv.y * 420.0 + uTime * 6.0);
+    // Wrapped time for the scanline roll and flicker: both phases repeat every 2π, so no seam.
+    float tw = mod(uTime, 6.2831853);
+    col *= 0.82 + 0.18 * sin(cuv.y * 420.0 + tw * 6.0);
     vec2 v = cuv - 0.5;
-    col *= smoothstep(0.85, 0.25, length(v * vec2(1.0, 1.15)));
-    col *= 0.95 + 0.05 * sin(uTime * 50.0 + vSeed * 10.0);
+    col *= 1.0 - smoothstep(0.25, 0.85, length(v * vec2(1.0, 1.15)));
+    col *= 0.95 + 0.05 * sin(tw * 50.0 + vSeed * 10.0);
     gl_FragColor = vec4(col * 1.25, 1.0);
   }
 `;
