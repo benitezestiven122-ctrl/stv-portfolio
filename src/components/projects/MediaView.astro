@@ -9,14 +9,16 @@ interface Props {
   fallbackKey: string;
   fallbackCategory?: string;
   alt?: string;
+  /** model posters live at /placeholders/models/<discipline>.webp */
+  modelKey?: string;
 }
 
-const { media, fallbackKey, fallbackCategory = 'cards', alt = '' } = Astro.props;
+const { media, fallbackKey, fallbackCategory = 'cards', alt = '', modelKey } = Astro.props;
 // Slot kind follows the given media; missing/invalid input falls back to an image placeholder.
 const kind = media && typeof media === 'object' && 'kind' in media ? media.kind : 'image';
 const m = withPlaceholder(media, kind, fallbackKey, fallbackCategory);
 // Model with src '' is a placeholder: show its poster (no 3D on these pages).
-const poster = m.kind === 'model' ? placeholderPath('models', fallbackKey) : '';
+const poster = m.kind === 'model' ? placeholderPath('models', modelKey ?? fallbackKey) : '';
 ---
 
 {m.kind === 'image' && <img src={m.src} alt={alt || m.alt} loading="lazy" class="stv-media" />}

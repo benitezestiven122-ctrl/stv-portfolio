@@ -48,3 +48,18 @@ test('proyecto inexistente da 404', async ({ page }) => {
   const res = await page.goto('/es/3d/no-existe/');
   expect(res?.status()).toBe(404);
 });
+
+test('menu movil funciona tras navegacion suave (abrir y Escape)', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/en/vj/');
+  await page.locator('[data-project-card] a').first().click();
+  await expect(page.locator('[data-project-detail]')).toBeVisible();
+  const toggle = page.locator('[data-menu-toggle]');
+  const menu = page.locator('[data-mobile-menu]');
+  await toggle.click();
+  await expect(menu).toBeVisible();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+});

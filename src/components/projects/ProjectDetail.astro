@@ -12,7 +12,7 @@ const items = [...(project.video ? [project.video] : []), ...project.gallery];
   <p>{project.legend}</p>
   <div class="stv-detail__gallery">
     {items.map((m, i) => (
-      <figure><MediaView media={m} fallbackKey={`${project.discipline}-${project.slug}-${i + 1}`} fallbackCategory="gallery" alt={`${project.title} ${i + 1}`} /></figure>
+      <figure><MediaView media={m} fallbackKey={`${project.discipline}-${project.slug}-${i + 1}`} fallbackCategory="gallery" modelKey={project.discipline} alt={`${project.title} ${i + 1}`} /></figure>
     ))}
   </div>
   {project.links.length > 0 && (

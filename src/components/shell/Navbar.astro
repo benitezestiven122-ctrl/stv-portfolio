@@ -181,19 +181,20 @@ const { locale, detail = false } = Astro.props;
 </style>
 
 <script>
-  const toggle = document.querySelector('[data-menu-toggle]');
-  const menu = document.querySelector('[data-mobile-menu]');
-
-  toggle?.addEventListener('click', () => {
+  // Delegated on document: survives ClientRouter soft navigation (nav nodes are swapped).
+  document.addEventListener('click', (e) => {
+    const toggle = (e.target as Element | null)?.closest('[data-menu-toggle]');
+    if (!toggle) return;
+    const menu = document.querySelector<HTMLElement>('[data-mobile-menu]');
     const expanded = toggle.getAttribute('aria-expanded') === 'true';
     toggle.setAttribute('aria-expanded', String(!expanded));
     if (menu) menu.hidden = expanded;
   });
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && menu && !menu.hidden) {
-      menu.hidden = true;
-      toggle?.setAttribute('aria-expanded', 'false');
-    }
+    const menu = document.querySelector<HTMLElement>('[data-mobile-menu]');
+    if (e.key !== 'Escape' || !menu || menu.hidden) return;
+    menu.hidden = true;
+    document.querySelector('[data-menu-toggle]')?.setAttribute('aria-expanded', 'false');
   });
 </script>
