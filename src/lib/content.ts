@@ -20,7 +20,7 @@ export async function getSite(l: Locale): Promise<Site> {
       body: l === 'es'
         ? 'Texto de ejemplo: aquí irá la presentación del estudio.'
         : 'Sample text: the studio introduction will go here.',
-      media: withPlaceholder(null, 'image', 'about', 'cards')
+      media: withPlaceholder({ kind: 'video', src: '/placeholders/about/reel.mp4', poster: '/placeholders/about/reel.webp' }, 'video', 'reel', 'about')
     },
     contact: { email: 'hola@example.com', links: [] }
   };

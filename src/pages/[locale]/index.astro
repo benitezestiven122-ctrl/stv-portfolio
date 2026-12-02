@@ -3,7 +3,8 @@ import Base from '../../layouts/Base.astro';
 import Navbar from '../../components/shell/Navbar.astro';
 import Intro from '../../components/intro/Intro';
 import CrtSelector from '../../components/selector/CrtSelector';
-import { getDisciplines } from '../../lib/content';
+import ScrollExpansion from '../../components/about/ScrollExpansion';
+import { getDisciplines, getSite } from '../../lib/content';
 import type { Locale } from '../../lib/shared';
 
 export function getStaticPaths() {
@@ -15,6 +16,7 @@ export function getStaticPaths() {
 
 const { locale } = Astro.props;
 const disciplines = await getDisciplines(locale);
+const site = await getSite(locale);
 const sections = ['intro', 'about', 'disciplines', 'contacto'];
 ---
 
@@ -23,8 +25,9 @@ const sections = ['intro', 'about', 'disciplines', 'contacto'];
   <main>
     <h1>STV Motions</h1>
     {sections.map((id) => (
-      <section id={id} data-section={id} style={id === 'intro' ? 'min-height: 100vh;' : 'min-height: 100vh; padding: 6rem 2rem;'}>
+      <section id={id} data-section={id} style={id === 'intro' ? 'min-height: 100vh;' : id === 'about' ? '' : 'min-height: 100vh; padding: 6rem 2rem;'}>
         {id === 'intro' && <Intro client:only="react" locale={locale} word="MOTIONS" logoSrc="/brand/logotipo.png" />}
+        {id === 'about' && <ScrollExpansion client:visible media={site.about.media} title={site.about.title} body={site.about.body} />}
         {id === 'disciplines' && <CrtSelector client:visible locale={locale} disciplines={disciplines} />}
       </section>
     ))}

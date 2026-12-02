@@ -247,8 +247,8 @@ test('cada cable tiene ≥4 puntos y empieza en una consola o monitor', ...);
 - Consumes: `Site['about']` (Task 3).
 - Produces: `<ScrollExpansion media={Media} title body />` (isla `client:visible`).
 
-- [ ] **Step 1: Test e2e:** al hacer scroll dentro de la sección, el ancho del contenedor de media crece de ≤ 40 % a ≥ 95 % del viewport y luego aparece el texto; con `reduced` se muestra expandido sin animación; con `media.kind==='youtube'` y sin red a YouTube se ve el poster.
-- [ ] **Step 2:** FAIL. **Step 3:** implementar con `motion` (`useScroll` + `useTransform`) sobre una sección `sticky` de 250 vh; video local con `muted autoplay loop playsinline`; YouTube con `youtube-nocookie.com` solo tras expandir. **Step 4:** PASS. **Step 5:** Commit.
+- [x] **Step 1: Test e2e:** al hacer scroll dentro de la sección, el ancho del contenedor de media crece de ≤ 40 % a ≥ 95 % del viewport y luego aparece el texto; con `reduced` se muestra expandido sin animación; con `media.kind==='youtube'` y sin red a YouTube se ve el poster.
+- [x] **Step 2:** FAIL. **Step 3:** implementar con `motion` (`useScroll` + `useTransform`) sobre una sección `sticky` de 250 vh; video local con `muted autoplay loop playsinline`; YouTube con `youtube-nocookie.com` solo tras expandir. **Step 4:** PASS. **Step 5:** Commit.
 
 ### Task 10: Rutas de disciplina y proyecto (despliegue genérico)
 
