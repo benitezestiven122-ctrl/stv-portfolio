@@ -23,7 +23,7 @@ const translations: Record<Locale, Record<UiKey, string>> = {
     'contact.name': 'Nombre',
     'contact.email': 'Email',
     'contact.message': 'Mensaje',
-    'contact.invalid': 'Introduce un email válido',
+    'contact.invalid': 'Completa nombre, email válido y mensaje',
     'contact.sending': 'Enviando...',
     'project.back': 'Volver'
   },
@@ -42,7 +42,7 @@ const translations: Record<Locale, Record<UiKey, string>> = {
     'contact.name': 'Name',
     'contact.email': 'Email',
     'contact.message': 'Message',
-    'contact.invalid': 'Enter a valid email',
+    'contact.invalid': 'Fill in name, a valid email and message',
     'contact.sending': 'Sending...',
     'project.back': 'Back'
   }

@@ -20,7 +20,8 @@ export default function ContactForm({ locale, email, accessKey }: { locale: Loca
     e.preventDefault();
     const form = e.currentTarget;
     const data = new FormData(form);
-    if (!EMAIL_RE.test(String(data.get('email') ?? ''))) {
+    const filled = (k: string) => String(data.get(k) ?? '').trim() !== '';
+    if (!filled('name') || !filled('message') || !EMAIL_RE.test(String(data.get('email') ?? ''))) {
       setState('invalid');
       return;
     }

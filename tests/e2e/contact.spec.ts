@@ -68,3 +68,27 @@ test('CTA de la home apunta a #contacto', async ({ page }) => {
   const href = await page.locator('[data-cta="contact"]').getAttribute('href');
   expect(href).toBe('#contacto');
 });
+
+for (const empty of ['name', 'message'] as const) {
+  test(`${empty} vacio bloquea el envio con mensaje`, async ({ page }) => {
+    let called = false;
+    await page.route(SUBMIT, (r) => {
+      called = true;
+      return r.fulfill({ status: 200, body: '{}' });
+    });
+    const form = await fill(page, 'ana@example.com');
+    await form.locator(`[name=${empty}]`).fill('');
+    await form.locator('button[type=submit]').click();
+    await expect(page.locator('#contacto [role=alert]')).toBeVisible();
+    expect(called).toBe(false);
+  });
+}
+
+test('CTA en detalle de proyecto va a /es/#contacto y aterriza en la seccion', async ({ page }) => {
+  await page.goto('/es/3d/proyecto-1/');
+  const cta = page.locator('[data-cta="contact"]');
+  await expect(cta).toHaveAttribute('href', '/es/#contacto');
+  await cta.click();
+  await expect(page).toHaveURL(/\/es\/#contacto$/);
+  await expect(page.locator('#contacto')).toBeInViewport();
+});
