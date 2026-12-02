@@ -4,6 +4,19 @@ import { useActive } from '../../lib/useActive';
 import type { Locale } from '../../lib/shared';
 import { createIntro, type IntroHandle } from './createIntro';
 
+/** True when a WebGL context can actually be created in this browser. */
+function webglAvailable(): boolean {
+  try {
+    const probe = document.createElement('canvas');
+    const gl = probe.getContext('webgl2') || probe.getContext('webgl');
+    if (!gl) return false;
+    (gl as WebGLRenderingContext).getExtension('WEBGL_lose_context')?.loseContext();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 type Props = { locale: Locale; word: string; logoSrc: string };
 
 export default function Intro({ locale, word, logoSrc }: Props) {
@@ -12,6 +25,8 @@ export default function Intro({ locale, word, logoSrc }: Props) {
   const handleRef = useRef<IntroHandle | null>(null);
   const [live, setLive] = useState(false);
   const active = useActive(wrapRef);
+  const activeRef = useRef(active);
+  activeRef.current = active;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -26,7 +41,13 @@ export default function Intro({ locale, word, logoSrc }: Props) {
       deviceMemory: (navigator as Navigator & { deviceMemory?: number }).deviceMemory,
     });
 
+    if (!webglAvailable()) {
+      setLive(false);
+      return;
+    }
+
     createIntro(canvas, {
+      active: activeRef.current,
       quality,
       logoSrc,
       word,
@@ -45,7 +66,7 @@ export default function Intro({ locale, word, logoSrc }: Props) {
         }
         handle = h;
         handleRef.current = h;
-        h.setActive(true);
+        h.setActive(activeRef.current);
       })
       .catch(() => {
         if (!cancelled) setLive(false);
@@ -68,7 +89,7 @@ export default function Intro({ locale, word, logoSrc }: Props) {
         ref={canvasRef}
         data-scene="intro"
         aria-label={word}
-        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block' }}
+        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block', visibility: live ? 'visible' : 'hidden' }}
       />
       <img
         data-intro-poster

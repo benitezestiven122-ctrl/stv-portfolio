@@ -76,9 +76,16 @@ test('without webgl the poster shows and there are no uncaught errors', async ({
     } as typeof original;
   });
   const errors: string[] = [];
+  const consoleErrors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => {
+    if (m.type() === 'error') consoleErrors.push(m.text());
+  });
   await page.goto('/es/');
   await expect(page.locator('img[data-intro-poster]')).toBeVisible({ timeout: 8000 });
+  await expect(page.locator(CANVAS)).toBeHidden();
+  await expect(page.locator(CANVAS)).not.toHaveAttribute('data-ready', 'true');
   await page.waitForTimeout(500);
   expect(errors).toEqual([]);
+  expect(consoleErrors).toEqual([]);
 });

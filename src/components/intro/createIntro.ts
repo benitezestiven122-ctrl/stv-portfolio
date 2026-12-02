@@ -53,6 +53,8 @@ export type IntroOptions = {
   font: string;
   onReady: () => void;
   onLost?: () => void;
+  /** Whether the intro may animate from the start. Defaults to true. */
+  active?: boolean;
 };
 
 export type IntroHandle = { setActive(active: boolean): void; dispose(): void };
@@ -231,7 +233,7 @@ export async function createIntro(canvas: HTMLCanvasElement, opts: IntroOptions)
   let logoTexture: Texture | null = null;
   let composer: EffectComposer | null = null;
   let disposed = false;
-  let active = true;
+  let active = opts.active ?? true;
   let running = false;
   // Assigned during construction; a no-op until then so dispose() can reference it safely.
   let syncLoop: () => void = () => {};
@@ -248,6 +250,8 @@ export async function createIntro(canvas: HTMLCanvasElement, opts: IntroOptions)
     resizeObserver?.disconnect();
     scene.traverse((o) => {
       const m = o as Mesh;
+      // InstancedMesh owns instance buffers that geometry.dispose() does not free.
+      if ((o as InstancedMesh).isInstancedMesh) (o as InstancedMesh).dispose();
       if (m.geometry) m.geometry.dispose();
       const mat = m.material as Material | Material[] | undefined;
       if (mat) (Array.isArray(mat) ? mat : [mat]).forEach((x) => x.dispose());
