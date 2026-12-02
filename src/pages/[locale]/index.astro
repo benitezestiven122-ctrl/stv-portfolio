@@ -2,6 +2,8 @@
 import Base from '../../layouts/Base.astro';
 import Navbar from '../../components/shell/Navbar.astro';
 import Intro from '../../components/intro/Intro';
+import CrtSelector from '../../components/selector/CrtSelector';
+import { getDisciplines } from '../../lib/content';
 import type { Locale } from '../../lib/shared';
 
 export function getStaticPaths() {
@@ -12,6 +14,7 @@ export function getStaticPaths() {
 }
 
 const { locale } = Astro.props;
+const disciplines = await getDisciplines(locale);
 const sections = ['intro', 'about', 'disciplines', 'contacto'];
 ---
 
@@ -22,6 +25,7 @@ const sections = ['intro', 'about', 'disciplines', 'contacto'];
     {sections.map((id) => (
       <section id={id} data-section={id} style={id === 'intro' ? 'min-height: 100vh;' : 'min-height: 100vh; padding: 6rem 2rem;'}>
         {id === 'intro' && <Intro client:only="react" locale={locale} word="MOTIONS" logoSrc="/brand/logotipo.png" />}
+        {id === 'disciplines' && <CrtSelector client:visible locale={locale} disciplines={disciplines} />}
       </section>
     ))}
   </main>
