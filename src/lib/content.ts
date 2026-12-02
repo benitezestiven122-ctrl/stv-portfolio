@@ -5,10 +5,24 @@ import { placeholderProjects } from '../data/projects';
 import { placeholderCard, placeholderModel } from '../data/placeholders';
 import { withPlaceholder } from './media';
 import { t } from '../i18n/ui';
+import {
+  QUERIES, mapDisciplineMedia, mapProjects, mapSite, sanityEnabled, sanityFetch,
+  type SanityDisciplineMedia, type SanityProject, type SanitySite
+} from './sanity';
 
-// Phase 1: no CMS yet. Without SANITY_PROJECT_ID everything is placeholder, no network.
-// Sanity fetching will plug in here later; media always passes through withPlaceholder.
+// Without SANITY_PROJECT_ID/SANITY_DATASET everything is placeholder, no network.
+// With them, Sanity (build-time fetch) overlays media/titles; media always passes through withPlaceholder.
+const cache = new Map<string, Promise<unknown>>();
+const once = <T>(k: string, q: string) => (cache.get(k) ?? cache.set(k, sanityFetch<T>(q)).get(k)) as Promise<T>;
+
 export async function getSite(l: Locale): Promise<Site> {
+  const base = placeholderSite(l);
+  if (!sanityEnabled()) return base;
+  const doc = await once<SanitySite | null>('site', QUERIES.site);
+  return doc ? mapSite(doc, l, base) : base;
+}
+
+function placeholderSite(l: Locale): Site {
   return {
     sectionTitles: {
       about: t(l, 'nav.about'),
@@ -31,21 +45,29 @@ export async function getSite(l: Locale): Promise<Site> {
 }
 
 export async function getDisciplines(l: Locale): Promise<Discipline[]> {
-  return disciplineDefs.map(d => ({
+  const docs = sanityEnabled() ? (await once<SanityDisciplineMedia[] | null>('disciplines', QUERIES.disciplines)) ?? [] : [];
+  return disciplineDefs.map(d => {
+    const m = docs.find(x => x.slug === d.slug);
+    const cms = m ? mapDisciplineMedia(m, l) : null;
+    return {
     slug: d.slug,
     group: d.group,
     name: d.name[l],
     legend: d.legend[l],
     stats: d.stats[l],
     skills: d.skills,
-    card: withPlaceholder(placeholderCard(d.slug), 'image', d.slug, 'cards'),
-    model: withPlaceholder(placeholderModel(d.slug), 'model', d.slug, 'models')
-  }));
+    card: cms?.card ?? withPlaceholder(placeholderCard(d.slug), 'image', d.slug, 'cards'),
+    model: cms?.model ?? withPlaceholder(placeholderModel(d.slug), 'model', d.slug, 'models')
+    };
+  });
 }
 
 export async function getProjects(l: Locale, discipline: string): Promise<Project[]> {
   if (!disciplineDefs.some(d => d.slug === discipline)) return [];
-  return placeholderProjects(l, discipline);
+  if (!sanityEnabled()) return placeholderProjects(l, discipline);
+  const docs = (await once<SanityProject[] | null>('projects', QUERIES.projects)) ?? [];
+  const mapped = mapProjects(docs, l, discipline);
+  return mapped.length ? mapped : placeholderProjects(l, discipline);
 }
 
 export async function getProject(l: Locale, discipline: string, slug: string): Promise<Project | null> {

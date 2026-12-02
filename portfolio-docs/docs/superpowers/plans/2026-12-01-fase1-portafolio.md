@@ -284,8 +284,8 @@ test('cada cable tiene ≥4 puntos y empieza en una consola o monitor', ...);
   - `disciplineMedia`: `slug` (lista cerrada de los 6), `card` (image), `model` (file, `accept: '.glb'`).
   - `project`: `discipline` (lista cerrada), `slug`, `order`, `title {es,en}`, `legend {es,en}`, `cover` (image), `gallery[]` (image), `youtubeId`, `links[]`.
 
-- [ ] **Step 1: Tests** de los mapeos con documentos de ejemplo: idioma correcto, `order` respetado, imagen sin asset → placeholder, `youtubeId` vacío → sin video.
-- [ ] **Step 2:** FAIL. **Step 3:** implementar; ningún esquema expone campos de animación o layout. **Step 4:** PASS. **Step 5:** Commit.
+- [x] **Step 1: Tests** de los mapeos con documentos de ejemplo: idioma correcto, `order` respetado, imagen sin asset → placeholder, `youtubeId` vacío → sin video.
+- [x] **Step 2:** FAIL. **Step 3:** implementar; ningún esquema expone campos de animación o layout. **Step 4:** PASS. **Step 5:** Commit.
 
 ### Task 13: Deploy en Cloudflare Pages y verificación final
 
