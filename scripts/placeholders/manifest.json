@@ -1,0 +1,528 @@
+[
+  {
+    "file": "cards/3d.webp",
+    "width": 900,
+    "height": 1200
+  },
+  {
+    "file": "projects/3d-proyecto-1.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/3d-proyecto-1-1.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/3d-proyecto-1-2.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/3d-proyecto-1-3.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "projects/3d-proyecto-2.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/3d-proyecto-2-1.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/3d-proyecto-2-2.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/3d-proyecto-2-3.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "projects/3d-proyecto-3.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/3d-proyecto-3-1.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/3d-proyecto-3-2.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/3d-proyecto-3-3.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "projects/3d-proyecto-4.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/3d-proyecto-4-1.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/3d-proyecto-4-2.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/3d-proyecto-4-3.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "cards/ilustracion.webp",
+    "width": 900,
+    "height": 1200
+  },
+  {
+    "file": "projects/ilustracion-proyecto-1.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/ilustracion-proyecto-1-1.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/ilustracion-proyecto-1-2.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/ilustracion-proyecto-1-3.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "projects/ilustracion-proyecto-2.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/ilustracion-proyecto-2-1.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/ilustracion-proyecto-2-2.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/ilustracion-proyecto-2-3.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "projects/ilustracion-proyecto-3.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/ilustracion-proyecto-3-1.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/ilustracion-proyecto-3-2.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/ilustracion-proyecto-3-3.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "projects/ilustracion-proyecto-4.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/ilustracion-proyecto-4-1.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/ilustracion-proyecto-4-2.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/ilustracion-proyecto-4-3.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "cards/motion.webp",
+    "width": 900,
+    "height": 1200
+  },
+  {
+    "file": "projects/motion-proyecto-1.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/motion-proyecto-1-1.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/motion-proyecto-1-2.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/motion-proyecto-1-3.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "projects/motion-proyecto-2.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/motion-proyecto-2-1.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/motion-proyecto-2-2.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/motion-proyecto-2-3.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "projects/motion-proyecto-3.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/motion-proyecto-3-1.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/motion-proyecto-3-2.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/motion-proyecto-3-3.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "projects/motion-proyecto-4.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/motion-proyecto-4-1.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/motion-proyecto-4-2.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/motion-proyecto-4-3.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "cards/vj.webp",
+    "width": 900,
+    "height": 1200
+  },
+  {
+    "file": "projects/vj-proyecto-1.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/vj-proyecto-1-1.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/vj-proyecto-1-2.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/vj-proyecto-1-3.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "projects/vj-proyecto-2.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/vj-proyecto-2-1.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/vj-proyecto-2-2.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/vj-proyecto-2-3.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "projects/vj-proyecto-3.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/vj-proyecto-3-1.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/vj-proyecto-3-2.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/vj-proyecto-3-3.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "projects/vj-proyecto-4.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/vj-proyecto-4-1.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/vj-proyecto-4-2.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/vj-proyecto-4-3.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "cards/diseno-web.webp",
+    "width": 900,
+    "height": 1200
+  },
+  {
+    "file": "projects/diseno-web-proyecto-1.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/diseno-web-proyecto-1-1.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/diseno-web-proyecto-1-2.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/diseno-web-proyecto-1-3.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "projects/diseno-web-proyecto-2.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/diseno-web-proyecto-2-1.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/diseno-web-proyecto-2-2.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/diseno-web-proyecto-2-3.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "projects/diseno-web-proyecto-3.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/diseno-web-proyecto-3-1.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/diseno-web-proyecto-3-2.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/diseno-web-proyecto-3-3.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "projects/diseno-web-proyecto-4.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/diseno-web-proyecto-4-1.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/diseno-web-proyecto-4-2.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/diseno-web-proyecto-4-3.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "cards/desarrollo-web.webp",
+    "width": 900,
+    "height": 1200
+  },
+  {
+    "file": "projects/desarrollo-web-proyecto-1.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/desarrollo-web-proyecto-1-1.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/desarrollo-web-proyecto-1-2.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/desarrollo-web-proyecto-1-3.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "projects/desarrollo-web-proyecto-2.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/desarrollo-web-proyecto-2-1.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/desarrollo-web-proyecto-2-2.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/desarrollo-web-proyecto-2-3.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "projects/desarrollo-web-proyecto-3.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/desarrollo-web-proyecto-3-1.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/desarrollo-web-proyecto-3-2.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/desarrollo-web-proyecto-3-3.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "projects/desarrollo-web-proyecto-4.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/desarrollo-web-proyecto-4-1.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/desarrollo-web-proyecto-4-2.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "gallery/desarrollo-web-proyecto-4-3.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
+    "file": "about/reel.webp",
+    "width": 1920,
+    "height": 1080
+  },
+  {
+    "file": "og/og.png",
+    "width": 1200,
+    "height": 630
+  },
+  {
+    "file": "brand/favicon.svg"
+  },
+  {
+    "file": "about/reel.mp4"
+  }
+]
