@@ -53,8 +53,8 @@ test('intro canvas has pixel variance', async ({ page }) => {
     );
   });
   expect(v).toBeGreaterThan(40);
-  mkdirSync('tests/e2e/__screens__', { recursive: true });
-  await page.locator(CANVAS).screenshot({ path: 'tests/e2e/__screens__/intro.png' });
+  mkdirSync('test-results/screens', { recursive: true });
+  await page.locator(CANVAS).screenshot({ path: 'test-results/screens/intro.png' });
 });
 
 test('reduced motion renders a static scene', async ({ page }) => {
@@ -101,8 +101,8 @@ type IntroDebug = {
 };
 
 const VIEWPORTS = [
-  { name: 'mobile', width: 390, height: 844, shot: 'tests/e2e/__screens__/intro-mobile.png' },
-  { name: 'desktop', width: 1440, height: 900, shot: 'tests/e2e/__screens__/intro-desktop.png' },
+  { name: 'mobile', width: 390, height: 844, shot: 'test-results/screens/intro-mobile.png' },
+  { name: 'desktop', width: 1440, height: 900, shot: 'test-results/screens/intro-desktop.png' },
 ];
 
 for (const vp of VIEWPORTS) {
@@ -140,7 +140,7 @@ for (const vp of VIEWPORTS) {
       expect(r.chair.y).toBeLessThan(r.h);
       // Cable chaos crosses the frame (low quality on the phone too).
       expect(r.cables).toBeGreaterThanOrEqual(15);
-      mkdirSync('tests/e2e/__screens__', { recursive: true });
+      mkdirSync('test-results/screens', { recursive: true });
       await page.locator(CANVAS).screenshot({ path: vp.shot });
     });
 

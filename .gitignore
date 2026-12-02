@@ -9,3 +9,5 @@ public/styles/
 logs/
 test-results/
 playwright-report/
+
+tests/e2e/__screens__/
