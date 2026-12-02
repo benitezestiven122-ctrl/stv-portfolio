@@ -58,9 +58,9 @@ export default function CrtSelector({ locale, disciplines }: Props) {
   const [index, setIndex] = useState(0);
   const [live, setLive] = useState(false);
   const active = useActive(rootRef);
-  const activeRef = useRef(active);
-  activeRef.current = active;
   const current = disciplines[index] ?? disciplines[0];
+  const currentRef = useRef(current);
+  currentRef.current = current;
 
   const modelFor = (d: Discipline): string => {
     const override = new URLSearchParams(window.location.search).get('selectorModel');
@@ -75,8 +75,9 @@ export default function CrtSelector({ locale, disciplines }: Props) {
 
   useEffect(() => {
     const stage = stageRef.current;
-    const first = disciplines[0];
-    if (!booted || !stage || !first || !webglAvailable()) return;
+    const first = currentRef.current;
+    // Renderer lives only while the selector is on screen; leaving the viewport disposes it.
+    if (!booted || !active || !stage || !first || !webglAvailable()) return;
     let cancelled = false;
     const quality = detectQuality({
       reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
@@ -90,7 +91,7 @@ export default function CrtSelector({ locale, disciplines }: Props) {
         fallback: primitiveFor(first.slug),
         modelSrc: modelFor(first),
         quality,
-        active: activeRef.current,
+        active: true,
         onReady: () => {
           if (!cancelled) setLive(true);
         },
@@ -107,13 +108,10 @@ export default function CrtSelector({ locale, disciplines }: Props) {
       cancelled = true;
       handleRef.current = null;
       handle?.dispose();
+      setLive(false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [booted]);
-
-  useEffect(() => {
-    handleRef.current?.setActive(active);
-  }, [active]);
+  }, [booted, active]);
 
   useEffect(() => {
     if (!current) return;

@@ -55,6 +55,7 @@ export function createAsciiObject(container: HTMLElement, opts: AsciiObjectOptio
 
   let holder: THREE.Object3D | null = null;
   let disposed = false;
+  let lost = false;
   let active = opts.active ?? true;
   let raf = 0;
   let token = 0;
@@ -94,7 +95,7 @@ export function createAsciiObject(container: HTMLElement, opts: AsciiObjectOptio
   };
 
   const show = (kindOrSrc: PrimitiveKind | string, fb?: PrimitiveKind) => {
-    if (disposed) return;
+    if (disposed || lost) return;
     const fallback = fb ?? opts.fallback;
     const mine = ++token;
     if ((KINDS as string[]).includes(kindOrSrc)) {
@@ -128,11 +129,11 @@ export function createAsciiObject(container: HTMLElement, opts: AsciiObjectOptio
   };
 
   function renderOnce() {
-    if (disposed) return;
+    if (disposed || lost) return;
     effect.render(scene, camera);
   }
 
-  const shouldRun = () => active && !document.hidden && !disposed;
+  const shouldRun = () => active && !document.hidden && !disposed && !lost;
 
   const frame = (now: number) => {
     raf = 0;
@@ -159,6 +160,9 @@ export function createAsciiObject(container: HTMLElement, opts: AsciiObjectOptio
   const onVisibility = () => sync();
   const onLostEvent = (e: Event) => {
     e.preventDefault();
+    lost = true;
+    token++;
+    effect.domElement.style.display = 'none';
     if (raf) cancelAnimationFrame(raf);
     raf = 0;
     opts.onLost?.();
@@ -203,6 +207,7 @@ export function createAsciiObject(container: HTMLElement, opts: AsciiObjectOptio
       scene.clear();
       effect.domElement.remove();
       glCanvas.remove();
+      container.removeAttribute('data-ready');
       renderer.dispose();
       renderer.forceContextLoss();
     },

@@ -115,3 +115,38 @@ test('fixed contact CTA stays visible over the section', async ({ page }) => {
   await open(page);
   await expect(page.locator('[data-cta="contact"]').first()).toBeVisible();
 });
+
+test('context loss is sticky: ArrowDown keeps the poster', async ({ page }) => {
+  await open(page);
+  const stage = page.locator(`${ROOT} [data-selector-stage]`);
+  await expect(stage).toHaveAttribute('data-ready', 'true', { timeout: 8000 });
+  await page.evaluate(() => {
+    const c = document.querySelector('canvas[data-selector-gl]') as HTMLCanvasElement;
+    const gl = (c.getContext('webgl2') || c.getContext('webgl')) as WebGLRenderingContext;
+    gl.getExtension('WEBGL_lose_context')!.loseContext();
+  });
+  const poster = page.locator(`${ROOT} img[data-selector-poster]`);
+  await expect(poster).toBeVisible({ timeout: 4000 });
+  await page.locator(ROOT).focus();
+  await page.keyboard.press('ArrowDown');
+  await page.waitForTimeout(500);
+  await expect(poster).toHaveCSS('display', 'block');
+  await expect(page.locator(`${ROOT} [data-selector-stage] table`)).toBeHidden();
+});
+
+test('renderer is released off-screen and recreated on return', async ({ page }) => {
+  await open(page);
+  const stage = page.locator(`${ROOT} [data-selector-stage]`);
+  const gl = page.locator('canvas[data-selector-gl]');
+  await expect(stage).toHaveAttribute('data-ready', 'true', { timeout: 8000 });
+  await expect(gl).toHaveCount(1);
+  await page.locator(ROOT).focus();
+  await page.keyboard.press('ArrowDown');
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect(gl).toHaveCount(0, { timeout: 4000 });
+  await expect(page.locator(`${ROOT} [data-selector-stage] table`)).toHaveCount(0);
+  await page.locator('section[data-section="disciplines"]').scrollIntoViewIfNeeded();
+  await expect(gl).toHaveCount(1, { timeout: 4000 });
+  await expect(stage).toHaveAttribute('data-ready', 'true');
+  await expect(page.locator(`${ROOT} [data-selector-stage] table`)).toBeVisible();
+});
