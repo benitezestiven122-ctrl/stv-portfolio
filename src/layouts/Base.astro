@@ -1,5 +1,6 @@
 ---
 import type { Locale } from '../lib/shared';
+import { ClientRouter } from 'astro:transitions';
 import '../styles/global.css';
 
 interface Props {
@@ -19,6 +20,7 @@ const otherLocale = locale === 'es' ? 'en' : 'es';
     <meta name="viewport" content="width=device-width" />
     <meta name="generator" content={Astro.generator} />
     <title>{title}</title>
+    <ClientRouter />
     <link rel="alternate" href={`/${otherLocale}/`} hreflang={otherLocale} />
   </head>
   <body class="min-h-screen" style="background-color: var(--stv-coffee); color: var(--stv-sky);">

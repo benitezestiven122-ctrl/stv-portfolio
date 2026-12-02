@@ -1,0 +1,29 @@
+---
+import Base from '../../../layouts/Base.astro';
+import Navbar from '../../../components/shell/Navbar.astro';
+import ProjectDetail from '../../../components/projects/ProjectDetail.astro';
+import { getDisciplines, getProjects } from '../../../lib/content';
+import type { Locale } from '../../../lib/shared';
+
+export async function getStaticPaths() {
+  const locales: Locale[] = ['es', 'en'];
+  const out = [];
+  for (const locale of locales) {
+    for (const d of await getDisciplines(locale)) {
+      for (const project of await getProjects(locale, d.slug)) {
+        out.push({ params: { locale, discipline: d.slug, project: project.slug }, props: { locale, project } });
+      }
+    }
+  }
+  return out;
+}
+
+const { locale, project } = Astro.props;
+---
+
+<Base locale={locale} title={`${project.title} | STV Motions`}>
+  <Navbar locale={locale} detail />
+  <main>
+    <ProjectDetail project={project} />
+  </main>
+</Base>

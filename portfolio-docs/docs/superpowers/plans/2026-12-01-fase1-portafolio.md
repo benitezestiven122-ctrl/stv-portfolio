@@ -258,8 +258,8 @@ test('cada cable tiene ≥4 puntos y empieza en una consola o monitor', ...);
 - Consumes: `getDisciplines`, `getProjects`, `getProject` (Task 3); `t`, `altLocalePath` (Task 2); `ContactCta` (Task 5).
 - Produces: `getStaticPaths` para 2 locales × 6 disciplinas × 4 proyectos; `<ClientRouter />` en `Base.astro`; atributo `data-group` en la página de disciplina (lo usará la Fase 2 para elegir patrón).
 
-- [ ] **Step 1: Tests e2e:** `/en/vj/` lista 4 cards con título y leyenda; clic abre `/en/vj/<slug>/` con transición; `goBack()` vuelve a `/en/vj/`; abrir `/es/3d/<slug>/` directo carga sin intro y con CTA; el selector de idioma en un proyecto lleva al mismo proyecto en el otro idioma; `/es/3d/no-existe/` da 404.
-- [ ] **Step 2:** FAIL. **Step 3:** implementar; página de disciplina con fondo `coffee`, scanlines sutiles y cuadrícula de cards (filtro CRT por CSS); detalle con galería simple (Fase 2 trae la disolución por ruido) y `MediaView` que resuelve `image|youtube|video`. **Step 4:** PASS. **Step 5:** Commit.
+- [x] **Step 1: Tests e2e:** `/en/vj/` lista 4 cards con título y leyenda; clic abre `/en/vj/<slug>/` con transición; `goBack()` vuelve a `/en/vj/`; abrir `/es/3d/<slug>/` directo carga sin intro y con CTA; el selector de idioma en un proyecto lleva al mismo proyecto en el otro idioma; `/es/3d/no-existe/` da 404.
+- [x] **Step 2:** FAIL. **Step 3:** implementar; página de disciplina con fondo `coffee`, scanlines sutiles y cuadrícula de cards (filtro CRT por CSS); detalle con galería simple (Fase 2 trae la disolución por ruido) y `MediaView` que resuelve `image|youtube|video`. **Step 4:** PASS. **Step 5:** Commit.
 
 ### Task 11: Contacto
 

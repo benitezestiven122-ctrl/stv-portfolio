@@ -1,0 +1,29 @@
+---
+import type { Locale } from '../../lib/shared';
+import type { Project } from '../../lib/types';
+import MediaView from './MediaView.astro';
+
+interface Props { locale: Locale; discipline: string; projects: Project[]; }
+const { locale, discipline, projects } = Astro.props;
+---
+
+<ul class="stv-grid">
+  {projects.map((p) => (
+    <li data-project-card class="stv-card">
+      <a href={`/${locale}/${discipline}/${p.slug}/`}>
+        <div class="stv-card__media"><MediaView media={p.cover} fallbackKey={`${discipline}-${p.slug}`} fallbackCategory="projects" alt={p.title} /></div>
+        <h2>{p.title}</h2>
+        <p>{p.legend}</p>
+      </a>
+    </li>
+  ))}
+</ul>
+
+<style>
+  .stv-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 1.5rem; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+  .stv-card a { display: block; color: var(--stv-sky); text-decoration: none; border: 1px solid color-mix(in srgb, var(--stv-sky) 30%, transparent); padding: 0.75rem; }
+  .stv-card a:hover, .stv-card a:focus-visible { border-color: var(--stv-sky); }
+  .stv-card__media { overflow: hidden; filter: contrast(1.1) saturate(0.9); }
+  .stv-card h2 { font-size: 1.1rem; margin: 0.75rem 0 0.25rem; }
+  .stv-card p { margin: 0; opacity: 0.8; font-size: 0.9rem; }
+</style>

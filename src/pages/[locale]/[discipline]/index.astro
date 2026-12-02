@@ -1,0 +1,47 @@
+---
+import Base from '../../../layouts/Base.astro';
+import Navbar from '../../../components/shell/Navbar.astro';
+import ProjectGrid from '../../../components/projects/ProjectGrid.astro';
+import { getDisciplines, getProjects } from '../../../lib/content';
+import type { Locale } from '../../../lib/shared';
+
+export async function getStaticPaths() {
+  const locales: Locale[] = ['es', 'en'];
+  const out = [];
+  for (const locale of locales) {
+    for (const d of await getDisciplines(locale)) {
+      out.push({ params: { locale, discipline: d.slug }, props: { locale, discipline: d } });
+    }
+  }
+  return out;
+}
+
+const { locale, discipline } = Astro.props;
+const projects = await getProjects(locale, discipline.slug);
+---
+
+<Base locale={locale} title={`${discipline.name} | STV Motions`}>
+  <Navbar locale={locale} detail />
+  <main class="stv-discipline" data-group={discipline.group} data-discipline={discipline.slug}>
+    <h1>{discipline.name}</h1>
+    <p>{discipline.legend}</p>
+    <ProjectGrid locale={locale} discipline={discipline.slug} projects={projects} />
+  </main>
+</Base>
+
+<style>
+  .stv-discipline {
+    position: relative;
+    min-height: 100vh;
+    padding: 7rem 1.5rem 7rem;
+    background-color: var(--stv-coffee);
+    color: var(--stv-sky);
+  }
+  .stv-discipline::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background: repeating-linear-gradient(to bottom, rgba(0, 0, 0, 0.12) 0 1px, transparent 1px 3px);
+  }
+</style>

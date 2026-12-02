@@ -1,0 +1,31 @@
+---
+import type { Media } from '../../lib/types';
+import { withPlaceholder } from '../../lib/media';
+import { placeholderPath } from '../../data/placeholders';
+
+interface Props {
+  media?: Media | null;
+  /** key + category used to build the placeholder when media is missing/invalid */
+  fallbackKey: string;
+  fallbackCategory?: string;
+  alt?: string;
+}
+
+const { media, fallbackKey, fallbackCategory = 'cards', alt = '' } = Astro.props;
+// Slot kind follows the given media; missing/invalid input falls back to an image placeholder.
+const kind = media && typeof media === 'object' && 'kind' in media ? media.kind : 'image';
+const m = withPlaceholder(media, kind, fallbackKey, fallbackCategory);
+// Model with src '' is a placeholder: show its poster (no 3D on these pages).
+const poster = m.kind === 'model' ? placeholderPath('models', fallbackKey) : '';
+---
+
+{m.kind === 'image' && <img src={m.src} alt={alt || m.alt} loading="lazy" class="stv-media" />}
+{m.kind === 'video' && <video src={m.src} poster={m.poster} controls preload="none" class="stv-media"></video>}
+{m.kind === 'youtube' && (
+  <iframe class="stv-media" src={`https://www.youtube-nocookie.com/embed/${m.id}`} title={alt || fallbackKey} loading="lazy" allowfullscreen></iframe>
+)}
+{m.kind === 'model' && <img src={poster} alt={alt || fallbackKey} loading="lazy" class="stv-media" />}
+
+<style>
+  .stv-media { width: 100%; height: 100%; object-fit: cover; display: block; aspect-ratio: 16 / 9; border: 0; }
+</style>

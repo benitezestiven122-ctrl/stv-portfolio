@@ -1,0 +1,27 @@
+---
+import type { Project } from '../../lib/types';
+import MediaView from './MediaView.astro';
+
+interface Props { project: Project; }
+const { project } = Astro.props;
+const items = [...(project.video ? [project.video] : []), ...project.gallery];
+---
+
+<article data-project-detail class="stv-detail">
+  <h1>{project.title}</h1>
+  <p>{project.legend}</p>
+  <div class="stv-detail__gallery">
+    {items.map((m, i) => (
+      <figure><MediaView media={m} fallbackKey={`${project.discipline}-${project.slug}-${i + 1}`} fallbackCategory="gallery" alt={`${project.title} ${i + 1}`} /></figure>
+    ))}
+  </div>
+  {project.links.length > 0 && (
+    <ul>{project.links.map((l) => <li><a href={l.href}>{l.label}</a></li>)}</ul>
+  )}
+</article>
+
+<style>
+  .stv-detail { max-width: 64rem; margin: 0 auto; padding: 6rem 1.5rem 7rem; }
+  .stv-detail__gallery { display: grid; gap: 1rem; margin-top: 1.5rem; }
+  figure { margin: 0; }
+</style>
