@@ -27,14 +27,14 @@ const { locale, detail = false } = Astro.props;
 
     <div class="stv-navbar__right">
       <LocaleSwitch locale={locale} />
-      <button class="stv-navbar__menu-toggle" data-menu-toggle aria-label="Menu" aria-expanded="false">
+      <button class="stv-navbar__menu-toggle" data-menu-toggle aria-controls="stv-mobile-menu" aria-label="Menu" aria-expanded="false">
         <span></span>
         <span></span>
       </button>
     </div>
   </div>
 
-  <div class="stv-navbar__mobile-menu" data-mobile-menu hidden>
+  <div class="stv-navbar__mobile-menu" data-mobile-menu id="stv-mobile-menu" hidden>
     <ul>
       <li><a href={`/${locale}/#intro`}><span class="stv-navbar__num">01</span>{t(locale, 'nav.intro')}</a></li>
       <li><a href={`/${locale}/#about`}><span class="stv-navbar__num">02</span>{t(locale, 'nav.about')}</a></li>
@@ -183,9 +183,15 @@ const { locale, detail = false } = Astro.props;
 <script>
   // Delegated on document: survives ClientRouter soft navigation (nav nodes are swapped).
   document.addEventListener('click', (e) => {
-    const toggle = (e.target as Element | null)?.closest('[data-menu-toggle]');
-    if (!toggle) return;
+    const target = e.target as Element | null;
     const menu = document.querySelector<HTMLElement>('[data-mobile-menu]');
+    if (menu && target?.closest('[data-mobile-menu] a')) {
+      menu.hidden = true;
+      document.querySelector('[data-menu-toggle]')?.setAttribute('aria-expanded', 'false');
+      return;
+    }
+    const toggle = target?.closest('[data-menu-toggle]');
+    if (!toggle) return;
     const expanded = toggle.getAttribute('aria-expanded') === 'true';
     toggle.setAttribute('aria-expanded', String(!expanded));
     if (menu) menu.hidden = expanded;

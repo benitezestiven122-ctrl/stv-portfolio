@@ -162,14 +162,12 @@ export default function CrtSelector({ locale, disciplines }: Props) {
         <div>
           <nav aria-label="Disciplines">
             <ul className="crt-menu">
-              {booted &&
-                disciplines.map((d, i) => (
+              {disciplines.map((d, i) => (
                   <li key={d.slug}>
                     <a
                       className="crt-opt"
                       data-selector-option
                       href={`/${locale}/${d.slug}/`}
-                      tabIndex={-1}
                       aria-current={i === index ? 'true' : undefined}
                       onMouseEnter={() => setIndex(i)}
                       onFocus={() => setIndex(i)}

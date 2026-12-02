@@ -48,3 +48,27 @@ test('video media is muted, looping and inline', async ({ page }) => {
   await expect(v).toHaveJSProperty('muted', true);
   await expect(v).toHaveAttribute('playsinline', '');
 });
+
+test('sticky: media stays in viewport mid-scroll; no horizontal overflow at full expansion', async ({ page }) => {
+  await page.goto('/es/');
+  await page.locator(MEDIA).waitFor({ state: 'attached' });
+  await scrollSection(page, 0.5);
+  await page.waitForTimeout(300);
+  const top = await page.locator(MEDIA).evaluate((el) => el.getBoundingClientRect().top);
+  const ih = await page.evaluate(() => window.innerHeight);
+  expect(top).toBeGreaterThanOrEqual(0);
+  expect(top).toBeLessThan(ih);
+  await scrollSection(page, 1);
+  await expect.poll(() => widthRatio(page)).toBeGreaterThanOrEqual(0.95);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test('reduced motion: video has no autoplay/loop and shows controls', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/es/');
+  await page.locator(MEDIA).scrollIntoViewIfNeeded();
+  const v = page.locator(`${MEDIA} video`);
+  await expect(v).toHaveAttribute('controls', '');
+  expect(await v.getAttribute('autoplay')).toBeNull();
+  expect(await v.getAttribute('loop')).toBeNull();
+});

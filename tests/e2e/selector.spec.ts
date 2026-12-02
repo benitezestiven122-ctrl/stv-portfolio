@@ -19,7 +19,7 @@ test('boots with text, then lists 6 options', async ({ page }) => {
 
 test('ArrowDown x2 + Enter goes to /es/motion/', async ({ page }) => {
   await open(page);
-  await expect(page.locator(OPTION)).toHaveCount(6, { timeout: 6000 });
+  await expect(page.locator(`${ROOT} [data-selector-boot]`)).toBeHidden({ timeout: 6000 });
   await page.locator(ROOT).focus();
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
@@ -149,4 +149,13 @@ test('renderer is released off-screen and recreated on return', async ({ page })
   await expect(gl).toHaveCount(1, { timeout: 4000 });
   await expect(stage).toHaveAttribute('data-ready', 'true');
   await expect(page.locator(`${ROOT} [data-selector-stage] table`)).toBeVisible();
+});
+
+test('enlaces de disciplina existen en el HTML sin JS', async ({ browser }) => {
+  const ctx = await browser.newContext({ javaScriptEnabled: false });
+  const page = await ctx.newPage();
+  await page.goto('/es/');
+  expect(await page.locator('a[href="/es/3d/"]').count()).toBeGreaterThan(0);
+  expect(await page.locator('a[data-selector-option]').count()).toBe(6);
+  await ctx.close();
 });

@@ -63,3 +63,32 @@ test('menu movil funciona tras navegacion suave (abrir y Escape)', async ({ page
   await expect(menu).toBeHidden();
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
 });
+
+for (const path of ['/es/', '/es/3d/', '/es/3d/proyecto-1/']) {
+  test(`sin overflow horizontal en ${path}`, async ({ page }) => {
+    await page.goto(path);
+    await page.waitForLoadState('networkidle');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+}
+
+test('404 page: noindex, sin canonical, enlaces a /es/ y /en/', async ({ page }) => {
+  await page.goto('/404.html');
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex');
+  await expect(page.locator('link[rel="canonical"]')).toHaveCount(0);
+  await expect(page.locator('link[hreflang]')).toHaveCount(0);
+  await expect(page.locator('a[href="/es/"]')).toHaveCount(1);
+  await expect(page.locator('a[href="/en/"]')).toHaveCount(1);
+});
+
+test('menu movil se cierra tras tocar un enlace', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/es/');
+  const toggle = page.locator('[data-menu-toggle]');
+  await expect(toggle).toHaveAttribute('aria-controls', 'stv-mobile-menu');
+  await toggle.click();
+  await expect(page.locator('[data-mobile-menu]')).toBeVisible();
+  await page.locator('[data-mobile-menu] a').last().click();
+  await expect(page.locator('[data-mobile-menu]')).toBeHidden();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+});

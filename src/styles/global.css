@@ -1,3 +1,14 @@
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+@theme {
+  --color-stv-sky: var(--stv-sky);
+  --color-stv-bell: var(--stv-bell);
+  --color-stv-persian: var(--stv-persian);
+  --color-stv-coffee: var(--stv-coffee);
+  --color-stv-amaranth: var(--stv-amaranth);
+}
+
 @font-face {
   font-family: 'Sarpanch';
   src: url('/fonts/Sarpanch-Regular.woff2') format('woff2');
@@ -96,8 +107,7 @@ a:hover {
 }
 
 
-/* About media: Tailwind is not wired in this project, so size the media here.
-   Inline styles from ScrollExpansion (width/height) override these defaults. */
+/* About media defaults. Inline styles from ScrollExpansion (width/height) override them. */
 [data-about-media] {
   position: relative;
   overflow: hidden;

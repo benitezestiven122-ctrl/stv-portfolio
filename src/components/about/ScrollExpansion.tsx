@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion, useMotionValueEvent, useReducedMotion, useScroll, useTransform } from 'motion/react';
 import type { Media } from '../../lib/types';
 
@@ -13,9 +13,12 @@ function posterOf(m: Media): string | undefined {
   return undefined;
 }
 
-function MediaView({ media, expanded }: { media: Media; expanded: boolean }) {
+function MediaView({ media, expanded, reduced }: { media: Media; expanded: boolean; reduced: boolean }) {
   const cls = 'h-full w-full object-cover';
   if (media.kind === 'video') {
+    if (reduced) {
+      return <video className={cls} src={media.src} poster={media.poster} controls preload="none" muted playsInline />;
+    }
     return <video className={cls} src={media.src} poster={media.poster} muted autoPlay loop playsInline />;
   }
   if (media.kind === 'youtube') {
@@ -36,7 +39,11 @@ function MediaView({ media, expanded }: { media: Media; expanded: boolean }) {
 }
 
 export default function ScrollExpansion({ media, title, body }: Props) {
-  const reduced = useReducedMotion();
+  const prefersReduced = useReducedMotion();
+  // Render the animated tree until mounted so SSR and first client render match.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  const reduced = mounted && !!prefersReduced;
   const ref = useRef<HTMLDivElement>(null);
   const { scrollYProgress } = useScroll({ target: ref, offset: ['start start', 'end end'] });
   const width = useTransform(scrollYProgress, [0, EXPAND_END], ['35vw', '100vw']);
@@ -49,7 +56,7 @@ export default function ScrollExpansion({ media, title, body }: Props) {
     return (
       <div ref={ref} className="relative w-full">
         <div data-about-media className="h-[60vh] w-full overflow-hidden">
-          <MediaView media={media} expanded />
+          <MediaView media={media} expanded reduced />
         </div>
         <div data-about-text style={{ opacity: 1 }} className="mx-auto max-w-2xl px-6 py-12">
           <h2 className="mb-4 text-3xl font-bold">{title}</h2>
@@ -63,7 +70,7 @@ export default function ScrollExpansion({ media, title, body }: Props) {
     <div ref={ref} className="relative w-full" style={{ height: '250vh' }}>
       <div className="sticky top-0 flex h-screen w-full items-center justify-center overflow-hidden">
         <motion.div data-about-media className="relative overflow-hidden" style={{ width, height }}>
-          <MediaView media={media} expanded={expanded} />
+          <MediaView media={media} expanded={expanded} reduced={false} />
         </motion.div>
         <motion.div
           data-about-text
