@@ -38,8 +38,8 @@ describe('consolas con controles en relieve', () => {
   });
 
   test('los controles quedan sobre la carcasa y dentro de su huella', () => {
-    for (const c of generateStation(7, 'high').consoles) {
-      const p = consoleParts(c, 'high');
+    for (const q of ['high', 'low', 'reduced'] as const) for (const c of generateStation(7, q).consoles) {
+      const p = consoleParts(c, q);
       for (const part of [...p.keys, ...p.faders, ...p.knobs, ...p.leds]) {
         expect(Math.abs(part.o[0])).toBeLessThan(c.width / 2);
         expect(part.o[1]).toBeGreaterThan(0);

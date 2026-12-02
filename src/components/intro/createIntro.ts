@@ -507,7 +507,7 @@ export async function createIntro(canvas: HTMLCanvasElement, opts: IntroOptions)
       fields.forEach((f) => {
         letterFields.push(f.texture);
         // Deeper extrusion, wider bevel and thicker strokes than the heatwave original, for relief over the monitors.
-        const mesh = carveLetter(f, 1.0, 0.13, TITLE_PALETTE, shine, 0.1, 0.12);
+        const mesh = carveLetter(f, 1.0, 0.13, TITLE_PALETTE, shine, 0.1, 0.12, quality === 'high' ? 1 : 0);
         mesh.position.set(x + f.width / 2, 0, 0);
         title.add(mesh);
         letters.push({ mesh, baseY: 0, click: -1 });

@@ -1,4 +1,4 @@
-import { BoxGeometry, Color, LinearSRGBColorSpace, Matrix4, Mesh, ShaderMaterial, Vector3 } from 'three';
+import { BoxGeometry, Color, Matrix4, Mesh, ShaderMaterial, Vector3 } from 'three';
 import type { GlyphField } from './sdfGlyph';
 
 // The letter raymarcher is ported from docs/reference/heatwave.tsx (carve + LETTER shader). The spotlight
@@ -12,11 +12,11 @@ export const FLICKER = [1, 0, 1, 0.2, 1, 0, 1];
 export type Palette = { top: string; mid: string; bottom: string; side: string; edge: string; glow: string };
 
 export const TITLE_PALETTE: Palette = {
-  top: '#ff6b8a',
+  top: '#e8456c',
   mid: '#9c0d38',
   bottom: '#4a0418',
   side: '#160a1a',
-  edge: '#ffc4d4',
+  edge: '#ff9fb6',
   /** Brand amaranth (--stv-amaranth in src/styles/global.css). */
   glow: '#9c0d38',
 };
@@ -51,6 +51,7 @@ const FRAGMENT = /* glsl */ `
   uniform float uGlow;
   uniform float uLit;
   uniform float uOpacity;
+  uniform float uBloom;
   varying vec3 vLocal;
 
   float field(vec2 p) {
@@ -97,13 +98,14 @@ const FRAGMENT = /* glsl */ `
     if (!hit) {
       // Miss: a tight dark outline, then the amaranth glow fading out within the field's spread.
       float gap = max(near, 0.0);
-      float core = 1.0 - smoothstep(0.04, 0.1, gap);
-      float halo = exp(-gap / uHalo);
+      float core = 1.0 - smoothstep(0.06, 0.14, gap);
+      float halo = exp(-gap / max(uHalo, 1e-4));
       // Fades out before the edge of the field, where the distance saturates, so the box never shows.
       float fade = 1.0 - smoothstep(0.55, 0.95, gap / max(uSpread - uBold, 0.001));
       float alpha = max(halo * 0.75, core * 0.95) * fade * (0.35 + 0.65 * uLit) * uOpacity;
       if (alpha < 0.02) discard;
-      vec3 glow = uGlowColor * (1.4 + 1.6 * uGlow);
+      // Capped so the halo stays amaranth instead of blooming hot.
+      vec3 glow = min(uGlowColor * (1.4 + 1.6 * uGlow), vec3(1.0));
       gl_FragColor = vec4(mix(glow, uGlowColor * 0.12, core), alpha);
       gl_FragDepth = gl_FragCoord.z;
       return;
@@ -129,14 +131,18 @@ const FRAGMENT = /* glsl */ `
     float bevel = smoothstep(0.15, 0.55, abs(n.z)) * (1.0 - smoothstep(0.7, 0.96, abs(n.z)));
 
     vec3 col = base * (0.5 + 0.48 * diffuse);
+    float lift = mix(1.0, 0.5, uBloom);
     col += sky(reflected) * (0.06 + fresnel * 0.42) * mix(0.5, 1.0, facing);
-    col += vec3(1.0, 0.86, 0.66) * glint * 1.2;
-    col += uEdge * bevel * (1.3 + uGlow);
-    col += uGlowColor * (1.0 - facing) * (0.6 + 2.4 * uGlow);
+    // Seen head-on the glint covers the whole front face: kept for bevels and sides, faint on the face.
+    col += vec3(1.0, 0.86, 0.66) * glint * 1.2 * mix(1.0, 0.2, facing) * lift;
+    // Under bloom (lift) the bevel, side glow and highlights are damped, or they stack into a near-white face.
+    col += uEdge * bevel * (1.3 + uGlow) * lift;
+    col += uGlowColor * (1.0 - facing) * (0.6 + 2.4 * uGlow) * lift;
 
     float sweep = (world.x * 0.07 + world.y * 0.09 - uShine) * 7.0;
-    col += vec3(1.0, 0.95, 0.9) * exp(-sweep * sweep) * facing * 0.75;
-    col += uEdge * uGlow * 0.3 * (fresnel + facing * 0.3);
+    // The sweep is tinted with the edge colour: white light over the face washed the red out.
+    col += mix(uEdge, vec3(1.0), 0.25) * exp(-sweep * sweep) * facing * 0.5 * lift;
+    col += uEdge * uGlow * 0.3 * (fresnel + facing * 0.3) * lift;
 
     col *= 0.22 + 0.78 * uLit;
 
@@ -147,13 +153,15 @@ const FRAGMENT = /* glsl */ `
   }
 `;
 
-const tone = (hex: string) => new Color().setStyle(hex, LinearSRGBColorSpace);
+/** Palette hexes are sRGB (as in CSS): converted to the linear working space, OutputPass encodes them back. */
+const tone = (hex: string) => new Color().setStyle(hex);
 
 export type LetterMesh = Mesh<BoxGeometry, ShaderMaterial>;
 
 /**
  * One letter as a raymarched bevelled solid inside a box that bounds its distance field. `bold` thickens the
- * strokes (world units, kept well below the field's spread); `halo` is the falloff of the outline glow.
+ * strokes (world units, kept well below the field's spread); `halo` is the falloff of the outline glow; `bloom`
+ * (0 or 1) says the scene runs through bloom, which damps the bright terms of the face.
  */
 export function carveLetter(
   field: GlyphField,
@@ -163,6 +171,7 @@ export function carveLetter(
   shine: { value: number },
   bold = 0,
   halo = 0.08,
+  bloom = 0,
 ): LetterMesh {
   const inverse = new Matrix4();
   const material = new ShaderMaterial({
@@ -186,6 +195,7 @@ export function carveLetter(
       uGlow: { value: 0 },
       uLit: { value: 0 },
       uOpacity: { value: 1 },
+      uBloom: { value: bloom },
     },
     vertexShader: VERTEX,
     fragmentShader: FRAGMENT,
