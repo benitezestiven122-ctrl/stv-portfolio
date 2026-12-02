@@ -89,3 +89,58 @@ test('without webgl the poster shows and there are no uncaught errors', async ({
   expect(errors).toEqual([]);
   expect(consoleErrors).toEqual([]);
 });
+
+type Box = { x: number; y: number; w: number; h: number };
+type IntroDebug = {
+  done: Promise<void>;
+  titleBounds(): { logo: Box | null; title: Box | null };
+  chairOnScreen(): { visible: boolean; x: number; y: number };
+  cablesInView(): number;
+  quality: string;
+};
+
+const VIEWPORTS = [
+  { name: 'mobile', width: 390, height: 844, shot: 'tests/e2e/__screens__/intro-mobile.png' },
+  { name: 'desktop', width: 1440, height: 900, shot: 'tests/e2e/__screens__/intro-desktop.png' },
+];
+
+for (const vp of VIEWPORTS) {
+  test.describe(`composition at ${vp.width}x${vp.height}`, () => {
+    test.use({ viewport: { width: vp.width, height: vp.height } });
+
+    test(`title, logo, chair and cables fit the frame (${vp.name})`, async ({ page }, info) => {
+      test.skip(info.project.name !== 'chromium', 'viewport is fixed per test; one project is enough');
+      test.setTimeout(60_000);
+      await page.goto('/es/?introDebug');
+      await expect(page.locator(CANVAS)).toHaveAttribute('data-ready', 'true', { timeout: 8000 });
+      await page.waitForFunction(() => !!(window as unknown as { __intro?: IntroDebug }).__intro);
+      await page.evaluate(() => (window as unknown as { __intro: IntroDebug }).__intro.done);
+      const r = await page.evaluate(() => {
+        const d = (window as unknown as { __intro: IntroDebug }).__intro;
+        const c = document.querySelector('canvas[data-scene="intro"]') as HTMLCanvasElement;
+        return { ...d.titleBounds(), chair: d.chairOnScreen(), cables: d.cablesInView(), quality: d.quality, w: c.clientWidth, h: c.clientHeight };
+      });
+      expect(r.title, 'title rendered').not.toBeNull();
+      expect(r.logo, 'logo rendered').not.toBeNull();
+      const t = r.title!;
+      const l = r.logo!;
+      // The whole word sits inside the canvas.
+      expect(t.x).toBeGreaterThanOrEqual(0);
+      expect(t.y).toBeGreaterThanOrEqual(0);
+      expect(t.x + t.w).toBeLessThanOrEqual(r.w);
+      expect(t.y + t.h).toBeLessThanOrEqual(r.h);
+      // Logo is big and above the word.
+      expect(l.w).toBeGreaterThanOrEqual(0.6 * t.w);
+      expect(l.y + l.h).toBeLessThanOrEqual(t.y + t.h * 0.25);
+      expect(l.y).toBeGreaterThanOrEqual(0);
+      // The chair is on screen, in the lower third.
+      expect(r.chair.visible).toBe(true);
+      expect(r.chair.y).toBeGreaterThan(r.h * (2 / 3));
+      expect(r.chair.y).toBeLessThan(r.h);
+      // Cable chaos crosses the frame (low quality on the phone too).
+      expect(r.cables).toBeGreaterThanOrEqual(15);
+      mkdirSync('tests/e2e/__screens__', { recursive: true });
+      await page.locator(CANVAS).screenshot({ path: vp.shot });
+    });
+  });
+}

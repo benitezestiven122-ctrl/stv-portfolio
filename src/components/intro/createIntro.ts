@@ -13,6 +13,7 @@ import {
   InstancedBufferAttribute,
   InstancedMesh,
   Material,
+  MathUtils,
   Mesh,
   MeshBasicMaterial,
   MeshLambertMaterial,
@@ -39,7 +40,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { Quality } from '../../lib/shared';
-import { generateStation, spanRect } from './station/station';
+import { FLOOR, VIEW_EYE, generateStation, spanRect } from './station/station';
 import type { MonitorSpec, Station } from './station/station';
 import { CHANNEL_ID, createCrtMaterial } from './screens/crtMaterial';
 import { glyphField } from './title/sdfGlyph';
@@ -64,7 +65,11 @@ const GRAY = 0x9a9a9a;
 const DARK = 0x3a3a40;
 const AMARANTO = 0x9f2b68;
 const BLUE = 0x449dd1;
-const FLOOR_Y = -0.8;
+const FLOOR_Y = FLOOR;
+/** Where the chair sits on screen at the end of the travelling (NDC y; -0.5 = 75 % down). */
+const CHAIR_NDC_Y = -0.5;
+/** Distance from the closing-shot eye to the title plane. */
+const TITLE_DIST = 9;
 const SHOT_SECONDS = 3.5;
 const BG = '#160a1a';
 
@@ -121,13 +126,33 @@ function caseColor(m: MonitorSpec): number {
   return m.style === 'pc' ? GRAY : m.style === 'arm' ? DARK : CREAM;
 }
 
+/**
+ * Tilt (rotation about local X) that turns a screen down toward the focus (the chair), so the
+ * amphitheatre visibly converges on it. The aquarium stands upright on the floor.
+ */
+function tiltOf(m: MonitorSpec, focus: [number, number, number]): number {
+  if (m.id === 'aquarium') return 0;
+  const horiz = Math.hypot(m.position[0] - focus[0], m.position[2] - focus[2]);
+  return Math.atan2(m.position[1] - focus[1], horiz) * 0.55;
+}
+
+/** Sets a dummy to a monitor's pose (yaw toward the chair, then tilt down toward it). */
+function poseMonitor(dummy: Object3D, m: MonitorSpec, focus: [number, number, number]) {
+  dummy.position.set(...m.position);
+  dummy.rotation.set(tiltOf(m, focus), m.rotationY, 0, 'YXZ');
+}
+
+const CABLE_COLORS = [0x2a2a32, 0x55555f, 0x7a7680, 0x3c3a44, 0x8c8678, 0x2a2a32];
+
 function buildCables(station: Station): Mesh | null {
   const parts: BufferGeometry[] = [];
   station.cables.forEach((pts, i) => {
     if (pts.length < 2) return;
     const curve = new CatmullRomCurve3(pts.map((p) => new Vector3(p[0], p[1], p[2])));
-    const geo = new TubeGeometry(curve, Math.max(8, pts.length * 2), 0.04, 5, false);
-    const hex = i % 9 === 0 ? AMARANTO : i % 11 === 0 ? BLUE : i % 4 === 0 ? 0x55555c : 0x121216;
+    // Thick enough to read from the closing shot, with some fat trunks among the thin leads.
+    const radius = i % 5 === 0 ? 0.13 : i % 3 === 0 ? 0.09 : 0.06;
+    const geo = new TubeGeometry(curve, Math.max(12, pts.length * 3), radius, 6, false);
+    const hex = i % 7 === 0 ? AMARANTO : i % 9 === 4 ? BLUE : CABLE_COLORS[i % CABLE_COLORS.length];
     const c = new Color(hex);
     const n = geo.attributes.position.count;
     const colors = new Float32Array(n * 3);
@@ -147,7 +172,7 @@ function buildCables(station: Station): Mesh | null {
 }
 
 /** Plane with per-instance channel and seed attributes, scaled per screen. */
-function screenMesh(specs: MonitorSpec[], material: ShaderMaterial): InstancedMesh {
+function screenMesh(specs: MonitorSpec[], material: ShaderMaterial, focus: [number, number, number]): InstancedMesh {
   const geo = new PlaneGeometry(1, 1);
   const channel = new Float32Array(specs.length);
   const seed = new Float32Array(specs.length);
@@ -160,12 +185,8 @@ function screenMesh(specs: MonitorSpec[], material: ShaderMaterial): InstancedMe
   const mesh = new InstancedMesh(geo, material, specs.length);
   const dummy = new Object3D();
   specs.forEach((m, i) => {
-    const d = caseDepth(m);
-    const c = Math.cos(m.rotationY);
-    const s = Math.sin(m.rotationY);
-    const z = d / 2 + 0.02;
-    dummy.position.set(m.position[0] + z * s, m.position[1], m.position[2] + z * c);
-    dummy.rotation.set(0, m.rotationY, 0);
+    poseMonitor(dummy, m, focus);
+    dummy.translateZ(caseDepth(m) / 2 + 0.02);
     dummy.scale.set(m.size[0], m.size[1], 1);
     dummy.updateMatrix();
     mesh.setMatrixAt(i, dummy.matrix);
@@ -194,26 +215,37 @@ function loadTexture(src: string): Promise<Texture | null> {
   });
 }
 
-const POST_SHADER = {
-  uniforms: { tDiffuse: { value: null as Texture | null }, uTime: { value: 0 } },
-  vertexShader: /* glsl */ `
-    varying vec2 vUv;
-    void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
-  `,
-  fragmentShader: /* glsl */ `
-    uniform sampler2D tDiffuse;
-    uniform float uTime;
-    varying vec2 vUv;
-    float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233)) + uTime) * 43758.5453); }
-    void main() {
-      vec4 c = texture2D(tDiffuse, vUv);
-      float v = smoothstep(0.95, 0.3, length(vUv - 0.5));
-      c.rgb *= mix(0.55, 1.0, v);
-      c.rgb += (hash(vUv * 1000.0) - 0.5) * 0.045;
-      gl_FragColor = c;
-    }
-  `,
-};
+/**
+ * Final grade, ported from GRADE_FRAGMENT in docs/reference/heatwave.tsx (siren dropped): a hair of
+ * chromatic offset, vignette and a light film grain (0.035). It runs after OutputPass, in display
+ * (sRGB) space, so the grain is not amplified in the darks. Static and the CRT look live only inside
+ * the screens (crtMaterial), never over the whole frame.
+ */
+function createGradeMaterial(): ShaderMaterial {
+  return new ShaderMaterial({
+    uniforms: { tDiffuse: { value: null as Texture | null }, uTime: { value: 0 }, uResolution: { value: new Vector2(1, 1) } },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D tDiffuse;
+      uniform float uTime;
+      uniform vec2 uResolution;
+      varying vec2 vUv;
+      float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+      void main() {
+        vec2 off = (vUv - 0.5) * 0.0018;
+        vec3 col = vec3(texture2D(tDiffuse, vUv + off).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - off).b);
+        col = pow(max(col, 0.0), vec3(0.96)) * 1.04;
+        float v = smoothstep(1.3, 0.35, length((vUv - 0.5) * vec2(1.2, 1.0)) * 1.25);
+        col *= mix(0.7, 1.0, v);
+        col += (hash(vUv * uResolution + fract(uTime * 7.0) * 91.0) - 0.5) * 0.035;
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+}
 
 export async function createIntro(canvas: HTMLCanvasElement, opts: IntroOptions): Promise<IntroHandle> {
   const { quality } = opts;
@@ -238,6 +270,7 @@ export async function createIntro(canvas: HTMLCanvasElement, opts: IntroOptions)
   // Assigned during construction; a no-op until then so dispose() can reference it safely.
   let syncLoop: () => void = () => {};
   const crtMaterials: ShaderMaterial[] = [];
+  let debugHook: object | null = null;
 
   const dispose = () => {
     if (disposed) return;
@@ -262,6 +295,9 @@ export async function createIntro(canvas: HTMLCanvasElement, opts: IntroOptions)
     composer?.dispose();
     renderer.dispose();
     renderer.forceContextLoss();
+    const w = window as unknown as { __intro?: object };
+    if (debugHook && w.__intro === debugHook) delete w.__intro;
+    debugHook = null;
   };
 
   const onLost = (e: Event) => {
@@ -301,6 +337,10 @@ export async function createIntro(canvas: HTMLCanvasElement, opts: IntroOptions)
     const blue = new PointLight(0x449dd1, 900, 60);
     blue.position.set(aq.position[0], aq.position[1], aq.position[2] - 6);
     scene.add(blue);
+    // A cool pool of light on the chair, so the small chair reads against the machinery.
+    const chairLight = new PointLight(0xbfe3f5, 14, 7, 1.6);
+    chairLight.position.set(station.chair.position[0], station.chair.position[1] + 3.2, station.chair.position[2] - 1.2);
+    scene.add(chairLight);
 
     // Floor
     const floor = new Mesh(new PlaneGeometry(160, 160), new MeshLambertMaterial({ color: 0x20122a }));
@@ -323,14 +363,17 @@ export async function createIntro(canvas: HTMLCanvasElement, opts: IntroOptions)
       const dummy = new Object3D();
       const col = new Color();
       list.forEach((m, i) => {
-        dummy.position.set(...m.position);
-        dummy.rotation.set(0, m.rotationY, 0);
-        dummy.scale.set(m.size[0] + 0.3, m.size[1] + 0.3, caseDepth(m));
+        poseMonitor(dummy, m, station.focus);
+        const bezel = m === aq ? 0.7 : 0.3;
+        dummy.scale.set(m.size[0] + bezel, m.size[1] + bezel, caseDepth(m));
         dummy.updateMatrix();
         mesh.setMatrixAt(i, dummy.matrix);
         mesh.setColorAt(i, col.setHex(caseColor(m)));
         const h = m.size[1];
-        if (style === 'pc' || style === 'double') {
+        if (m === aq) {
+          // The aquarium stands on the floor: a plinth under it.
+          boxes.add(m.position, m.rotationY, [0, -(h / 2 + 0.2), 0], [m.size[0] + 0.9, 0.4, caseDepth(m) + 0.4], DARK);
+        } else if (style === 'pc' || style === 'double') {
           boxes.add(m.position, m.rotationY, [0, -(h / 2 + 0.45), -0.1], [0.3, 0.6, 0.3], DARK);
         } else if (style === 'arm') {
           boxes.add(m.position, m.rotationY, [0, 0, -0.5], [0.25, 0.25, 0.8], DARK);
@@ -341,6 +384,19 @@ export async function createIntro(canvas: HTMLCanvasElement, opts: IntroOptions)
       mesh.frustumCulled = false;
       scene.add(mesh);
     });
+
+    // The chair: tiny, alone, facing the machinery (+z). Office chair on a 5-star base.
+    {
+      const [cx, cy, cz] = station.chair.position;
+      const ch = station.chair.height;
+      const seat = AMARANTO;
+      for (let k = 0; k < 5; k++) boxes.add([cx, cy + 0.04, cz], (k / 5) * Math.PI * 2, [0, 0, 0.17 * ch], [0.05 * ch, 0.05 * ch, 0.34 * ch], DARK);
+      cyls.add([cx, cy, cz], 0, [0, 0.24 * ch, 0], [0.035 * ch, 0.36 * ch, 0.035 * ch], GRAY);
+      boxes.add([cx, cy, cz], 0, [0, 0.46 * ch, 0], [0.5 * ch, 0.09 * ch, 0.46 * ch], seat);
+      boxes.add([cx, cy, cz], 0, [0, 0.74 * ch, -0.24 * ch], [0.46 * ch, 0.5 * ch, 0.07 * ch], seat);
+      boxes.add([cx, cy, cz], 0, [0, 0.56 * ch, -0.22 * ch], [0.06 * ch, 0.22 * ch, 0.05 * ch], DARK);
+      for (const side of [-1, 1]) boxes.add([cx, cy, cz], 0, [side * 0.27 * ch, 0.6 * ch, 0], [0.05 * ch, 0.05 * ch, 0.34 * ch], DARK);
+    }
 
     // Consoles
     for (const c of station.consoles) {
@@ -389,7 +445,7 @@ export async function createIntro(canvas: HTMLCanvasElement, opts: IntroOptions)
     if (loose.length) {
       const mat = createCrtMaterial();
       crtMaterials.push(mat);
-      scene.add(screenMesh(loose, mat));
+      scene.add(screenMesh(loose, mat, station.focus));
     }
     groups.forEach((list) => {
       const mat = createCrtMaterial();
@@ -401,14 +457,14 @@ export async function createIntro(canvas: HTMLCanvasElement, opts: IntroOptions)
       mat.uniforms.uSpanAxis.value.set(Math.cos(a), -Math.sin(a));
       mat.uniforms.uSpanUv.value = 1;
       crtMaterials.push(mat);
-      scene.add(screenMesh(list.map((m) => ({ ...m, channel: 'span' as const })), mat));
+      scene.add(screenMesh(list.map((m) => ({ ...m, channel: 'span' as const })), mat, station.focus));
     });
     const aqMat = createCrtMaterial();
     aqMat.uniforms.uChannel.value = CHANNEL_ID.span;
     crtMaterials.push(aqMat);
-    scene.add(screenMesh([{ ...aq, channel: 'span' }], aqMat));
+    scene.add(screenMesh([{ ...aq, channel: 'span' }], aqMat, station.focus));
 
-    // Title
+    // Title: STV logo above "MOTIONS", in one group laid out in its own units and scaled per view.
     const title = new Group();
     const shine = { value: -1 };
     let logo: Mesh | null = null;
@@ -420,11 +476,14 @@ export async function createIntro(canvas: HTMLCanvasElement, opts: IntroOptions)
     ]);
     if (disposed) throw new Error('disposed');
     logoTexture = loaded[0];
+    let wordWidth = 0;
+    let wordHeight = 0;
     try {
       const fields = [...opts.word].map((ch) => glyphField(ch, opts.font, 3));
       const gap = 0.15;
-      const total = fields.reduce((s, f) => s + f.width, 0) + gap * (fields.length - 1);
-      let x = -total / 2;
+      wordWidth = fields.reduce((s, f) => s + f.width, 0) + gap * (fields.length - 1);
+      wordHeight = Math.max(0, ...fields.map((f) => f.height));
+      let x = -wordWidth / 2;
       fields.forEach((f) => {
         letterFields.push(f.texture);
         const mesh = carveLetter(f, 0.8, 0.08, TITLE_PALETTE, shine);
@@ -436,43 +495,58 @@ export async function createIntro(canvas: HTMLCanvasElement, opts: IntroOptions)
     } catch {
       // No 2D canvas or bad font: the scene still works without the word.
     }
+    if (!wordWidth) {
+      wordWidth = 12;
+      wordHeight = 3;
+    }
+    // Top of the block (logo or word) in title units; the word's bottom is at -wordHeight/2.
+    let blockTop = wordHeight / 2;
     if (logoTexture) {
       const img = logoTexture.image as { width: number; height: number };
-      const h = 2.4;
+      // The logo spans 2/3 of the word (spec: at least 60 % of "MOTIONS").
+      const lw = wordWidth * 0.66;
+      const lh = lw * (img.height / img.width);
       logo = new Mesh(
-        new PlaneGeometry(h * (img.width / img.height), h),
+        new PlaneGeometry(lw, lh),
         new MeshBasicMaterial({ map: logoTexture, transparent: true, fog: false, depthWrite: false }),
       );
-      logo.position.set(0, 3.1, 0);
+      const logoGap = wordHeight * 0.05;
+      logo.position.set(0, wordHeight / 2 + logoGap + lh / 2, 0);
       title.add(logo);
+      blockTop = wordHeight / 2 + logoGap + lh;
     }
-    title.rotation.y = Math.PI;
-    title.position.set(0, 5, 9.5);
+    const blockBottom = -wordHeight / 2;
     scene.add(title);
 
-    // Post
+    // Post: render, (bloom on high), output to sRGB, then the light grade on display colours.
     composer = new EffectComposer(renderer);
     composer.setPixelRatio(renderer.getPixelRatio());
     composer.addPass(new RenderPass(scene, camera));
     if (quality === 'high') composer.addPass(new UnrealBloomPass(new Vector2(256, 256), 0.5, 0.6, 0.85));
-    const post = new ShaderPass(POST_SHADER);
-    composer.addPass(post);
     composer.addPass(new OutputPass());
+    const gradeMaterial = createGradeMaterial();
+    composer.addPass(new ShaderPass(gradeMaterial));
 
-    // Camera + frame
-    const startPos = new Vector3(0, 1.7, 0.3);
-    const endPos = new Vector3(0, 3.4, -9);
+    // Camera: travelling from the chair, back and up, to the closing shot computed per aspect in layout().
+    const chairCentre = new Vector3(station.chair.position[0], station.chair.position[1] + station.chair.height * 0.5, station.chair.position[2]);
+    const startPos = new Vector3(0, chairCentre.y + 0.9, -0.9);
+    const endPos = new Vector3(...VIEW_EYE);
     const startLook = new Vector3(aq.position[0], aq.position[1], aq.position[2]);
     const endLook = new Vector3(0, 5, 12);
+    const endCam = new PerspectiveCamera();
     const pos = new Vector3();
     const look = new Vector3();
     let camT = reduced ? SHOT_SECONDS : 0;
     let uTime = 0;
+    const litEnd = 1.2 + Math.max(0, letters.length - 1) * 0.25 + 0.8;
     const lit = (i: number) => {
       if (reduced) return 1;
       const p = clamp((uTime - (1.2 + i * 0.25)) / 0.8, 0, 1);
       return p >= 1 ? 1 : FLICKER[Math.floor(p * FLICKER.length)];
     };
+    let resolveDone: () => void = () => {};
+    const done = new Promise<void>((r) => (resolveDone = r));
+    let isDone = false;
 
     const frame = (dt: number) => {
       clock += dt;
@@ -492,8 +566,9 @@ export async function createIntro(canvas: HTMLCanvasElement, opts: IntroOptions)
       }
       camera.position.copy(pos);
       camera.lookAt(look);
+      camera.updateMatrixWorld();
       for (const m of crtMaterials) m.uniforms.uTime.value = uTime;
-      post.uniforms.uTime.value = reduced ? 0 : uTime % 100;
+      gradeMaterial.uniforms.uTime.value = reduced ? 0 : uTime % 100;
       shine.value = -0.5 + ((uTime * 0.12) % 2.2);
       letters.forEach((l, i) => {
         const u = l.mesh.material.uniforms;
@@ -513,6 +588,43 @@ export async function createIntro(canvas: HTMLCanvasElement, opts: IntroOptions)
         }
       });
       composer!.render();
+      if (!isDone && (reduced || (camT >= SHOT_SECONDS && uTime >= litEnd))) {
+        isDone = true;
+        resolveDone();
+      }
+    };
+
+    /**
+     * Closing shot and title layout for the current aspect (after layout() in heatwave.tsx):
+     * the chair sits at CHAIR_NDC_Y (lower third); the title is scaled to the view width, one row,
+     * smaller on tall screens, and pinned near the top of the frame on a plane facing the camera.
+     */
+    const layout = (aspect: number) => {
+      const tall = aspect < 0.9;
+      camera.fov = tall ? 62 : aspect < 1.3 ? 52 : 45;
+      const tanHalf = Math.tan(MathUtils.degToRad(camera.fov / 2));
+      const toChair = Math.atan2(chairCentre.y - endPos.y, chairCentre.z - endPos.z);
+      const pitch = toChair - Math.atan(CHAIR_NDC_Y * tanHalf);
+      endLook.set(endPos.x, endPos.y + Math.sin(pitch) * 20, endPos.z + Math.cos(pitch) * 20);
+
+      endCam.position.copy(endPos);
+      endCam.lookAt(endLook);
+      const halfH = tanHalf * TITLE_DIST;
+      const halfW = halfH * aspect;
+      const blockH = blockTop - blockBottom;
+      // Width share of the frame for the word, and the most of the frame height the block may take.
+      const widthShare = tall ? 0.86 : aspect < 1.3 ? 0.6 : 0.36;
+      const heightShare = tall ? 0.34 : 0.3;
+      const scale = Math.min((widthShare * 2 * halfW) / wordWidth, (heightShare * 2 * halfH) / blockH);
+      title.scale.setScalar(scale);
+      // Block top just under the navbar (8 % of the height from the top edge).
+      const topY = (1 - 2 * 0.08) * halfH;
+      const yCam = topY - blockTop * scale;
+      title.quaternion.copy(endCam.quaternion);
+      title.position
+        .set(0, yCam, -TITLE_DIST)
+        .applyQuaternion(endCam.quaternion)
+        .add(endPos);
     };
 
     const resize = () => {
@@ -522,10 +634,10 @@ export async function createIntro(canvas: HTMLCanvasElement, opts: IntroOptions)
       renderer.setSize(w, h, false);
       composer!.setPixelRatio(basePixelRatio * renderScale);
       composer!.setSize(w, h);
+      gradeMaterial.uniforms.uResolution.value.set(w * renderer.getPixelRatio(), h * renderer.getPixelRatio());
       camera.aspect = w / h;
-      camera.fov = camera.aspect < 1.2 ? 60 : 45;
+      layout(camera.aspect);
       camera.updateProjectionMatrix();
-      title.scale.setScalar(clamp(camera.aspect / 1.6, 0.4, 1));
       if (reduced && !disposed) frame(0);
     };
     resize();
@@ -570,6 +682,53 @@ export async function createIntro(canvas: HTMLCanvasElement, opts: IntroOptions)
     if (!reduced) {
       window.addEventListener('pointermove', onMove, { passive: true });
       canvas.addEventListener('pointerdown', onDown);
+    }
+
+    // Debug hook for e2e and manual checks. DEV only, or on demand with ?introDebug (the e2e suite
+    // runs against the production preview); never exposed otherwise.
+    if (import.meta.env.DEV || new URLSearchParams(window.location.search).has('introDebug')) {
+      const v = new Vector3();
+      const toCss = (p: Vector3) => ({
+        x: ((p.x + 1) / 2) * canvas.clientWidth,
+        y: ((1 - p.y) / 2) * canvas.clientHeight,
+      });
+      /** Projected pixel bbox (canvas CSS px) of the meshes' local bounding boxes. */
+      const bounds = (meshes: Mesh[]) => {
+        if (!meshes.length) return null;
+        title.updateMatrixWorld(true);
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        for (const m of meshes) {
+          if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+          const b = m.geometry.boundingBox!;
+          for (let i = 0; i < 8; i++) {
+            v.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z)
+              .applyMatrix4(m.matrixWorld)
+              .project(camera);
+            const c = toCss(v);
+            x0 = Math.min(x0, c.x); y0 = Math.min(y0, c.y); x1 = Math.max(x1, c.x); y1 = Math.max(y1, c.y);
+          }
+        }
+        return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+      };
+      const inFrame = (p: Vector3) => Math.abs(p.x) <= 1 && Math.abs(p.y) <= 1 && p.z > -1 && p.z < 1;
+      debugHook = {
+        quality,
+        done,
+        isDone: () => isDone,
+        /** Jumps to the end of the travelling with every letter lit. */
+        skip() {
+          camT = SHOT_SECONDS;
+          uTime = Math.max(uTime, litEnd);
+        },
+        titleBounds: () => ({ logo: bounds(logo ? [logo] : []), title: bounds(letters.map((l) => l.mesh)) }),
+        chairOnScreen: () => {
+          v.copy(chairCentre).project(camera);
+          return { visible: inFrame(v), ...toCss(v) };
+        },
+        cablesInView: () =>
+          station.cables.filter((pts) => pts.some((p) => inFrame(v.set(p[0], p[1], p[2]).project(camera)))).length,
+      };
+      (window as unknown as { __intro?: object }).__intro = debugHook;
     }
 
     frame(0);

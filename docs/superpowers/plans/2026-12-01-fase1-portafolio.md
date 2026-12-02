@@ -225,7 +225,7 @@ test('cada cable tiene ≥4 puntos y empieza en una consola o monitor', ...);
   - Post: `EffectComposer` con grano y viñeta; `UnrealBloomPass` solo en `high`.
   - `reduced`: estado final quieto; `low`: `pixelRatio 1`, sin bloom.
   - `webglcontextlost` → `dispose()` y mostrar poster.
-- [ ] **Step 4:** PASS. Correr `/parallax-threejs:init` una vez y `/parallax-threejs:memcheck` tras montar y desmontar la intro 3 veces (sin geometrías ni texturas huérfanas). Verificar a ojo contra `docs/reference/intro-moodboard/` (captura en `tests/e2e/__screens__/intro.png` adjunta al commit).
+- [x] **Step 4:** PASS. Correr `/parallax-threejs:init` una vez y `/parallax-threejs:memcheck` tras montar y desmontar la intro 3 veces (sin geometrías ni texturas huérfanas). Verificar a ojo contra `docs/reference/intro-moodboard/` (captura en `tests/e2e/__screens__/intro.png` adjunta al commit).
 - [x] **Step 5:** Commit `feat: intro estación VJ procedural`.
 
 ### Task 8: Selector CRT con menú ASCII

@@ -69,3 +69,54 @@ describe('station generator', () => {
     expect(Math.min(...deep.map((p) => p[1]))).toBeGreaterThanOrEqual(CABLE_FLOOR);
   });
 });
+
+describe('composición del spec (§5.2)', () => {
+  const hi = generateStation(7, 'high');
+  const lo = generateStation(7, 'low');
+  const rd = generateStation(7, 'reduced');
+  const area = (s: [number, number]) => s[0] * s[1];
+
+  test('anfiteatro de 3-5 filas en todas las calidades, radio creciente con la altura', () => {
+    for (const st of [hi, lo, rd]) {
+      const rows = [...new Set(st.monitors.map((m) => m.row!))].sort((a, b) => a - b);
+      expect(rows.length).toBeGreaterThanOrEqual(3);
+      expect(rows.length).toBeLessThanOrEqual(5);
+      const meanR = (r: number) => {
+        const ms = st.monitors.filter((m) => m.row === r);
+        return ms.reduce((s, m) => s + Math.hypot(m.position[0] - st.focus[0], m.position[2] - st.focus[2]), 0) / ms.length;
+      };
+      const meanY = (r: number) => st.monitors.filter((m) => m.row === r).reduce((s, m) => s + m.position[1], 0) / st.monitors.filter((m) => m.row === r).length;
+      for (let i = 1; i < rows.length; i++) {
+        expect(meanR(rows[i])).toBeGreaterThan(meanR(rows[i - 1]));
+        expect(meanY(rows[i])).toBeGreaterThan(meanY(rows[i - 1]));
+      }
+    }
+  });
+
+  test('las filas son arcos (no una pared plana)', () => {
+    const top = hi.monitors.filter((m) => m.row === 4);
+    const zs = top.map((m) => m.position[2]);
+    expect(Math.max(...zs) - Math.min(...zs)).toBeGreaterThan(4);
+  });
+
+  test('pantallas de tamaños distintos', () => {
+    for (const st of [hi, lo]) {
+      const areas = st.monitors.map((m) => area(m.size));
+      expect(Math.max(...areas) / Math.min(...areas)).toBeGreaterThanOrEqual(2.5);
+      expect(new Set(st.monitors.map((m) => (m.size[1] / m.size[0]).toFixed(1))).size).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  test('el acuario es la pantalla más grande, centrada detrás de la silla, en todas las calidades', () => {
+    for (const st of [hi, lo, rd]) {
+      expect(area(st.aquarium.size)).toBeGreaterThanOrEqual(3 * Math.max(...st.monitors.map((m) => area(m.size))));
+      expect(Math.abs(st.aquarium.position[0] - st.chair.position[0])).toBeLessThan(0.01);
+      expect(st.aquarium.position[2]).toBeGreaterThan(st.chair.position[2] + 5);
+      for (const c of st.consoles) expect(st.aquarium.position[2]).toBeGreaterThan(c.position[2]);
+    }
+  });
+
+  test('low tiene exactamente 15 cables (mínimo visible del spec, máximo del plan)', () => {
+    expect(lo.cables.length).toBe(15);
+  });
+});

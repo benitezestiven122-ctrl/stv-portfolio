@@ -8,6 +8,8 @@ export type MonitorSpec = {
   style: 'tube' | 'pc' | 'arm' | 'double';
   channel: Channel;
   spanGroup?: number;
+  /** Amphitheatre row (0 = lowest). Absent on the aquarium. */
+  row?: number;
 };
 
 export type ConsoleSpec = {
