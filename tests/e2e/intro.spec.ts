@@ -198,3 +198,19 @@ for (const vp of VIEWPORTS) {
     });
   });
 }
+
+test('?fps: overlay shows fps + quality, in its own chunk', async ({ page }) => {
+  await page.goto('/es/?fps');
+  const o = page.locator('[data-fps-overlay]');
+  await expect(o).toHaveText(/\d+ fps · (high|low|reduced)/, { timeout: 8000 });
+  await expect(o).toHaveAttribute('aria-hidden', 'true');
+});
+
+test('no ?fps: overlay chunk never requested', async ({ page }) => {
+  const reqs: string[] = [];
+  page.on('request', (r) => reqs.push(r.url()));
+  await page.goto('/es/');
+  await expect(page.locator(CANVAS)).toHaveAttribute('data-ready', 'true', { timeout: 8000 });
+  expect(reqs.filter((u) => /fpsOverlay/i.test(u))).toEqual([]);
+  await expect(page.locator('[data-fps-overlay]')).toHaveCount(0);
+});

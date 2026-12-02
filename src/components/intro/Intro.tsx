@@ -41,9 +41,21 @@ export default function Intro({ locale, word, logoSrc }: Props) {
       deviceMemory: (navigator as Navigator & { deviceMemory?: number }).deviceMemory,
     });
 
+    // Opt-in FPS counter: separate chunk, only requested with ?fps.
+    let stopFps: (() => void) | null = null;
+    if (new URLSearchParams(window.location.search).has('fps')) {
+      import('./fpsOverlay').then((m) => {
+        if (cancelled) return;
+        stopFps = m.mountFpsOverlay(quality);
+      });
+    }
+
     if (!webglAvailable()) {
       setLive(false);
-      return;
+      return () => {
+        cancelled = true;
+        stopFps?.();
+      };
     }
 
     createIntro(canvas, {
@@ -74,6 +86,7 @@ export default function Intro({ locale, word, logoSrc }: Props) {
 
     return () => {
       cancelled = true;
+      stopFps?.();
       handleRef.current = null;
       handle?.dispose();
     };
