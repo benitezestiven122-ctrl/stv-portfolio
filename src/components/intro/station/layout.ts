@@ -1,9 +1,4 @@
-export type Channel =
-  | 'static'
-  | 'abstract'
-  | 'ascii'
-  | 'vector'
-  | 'span';
+export type Channel = 'static' | 'abstract' | 'ascii' | 'vector' | 'span';
 
 export type MonitorSpec = {
   id: string;
@@ -27,24 +22,33 @@ export type ConsoleSpec = {
 
 export type Station = {
   focus: [number, number, number];
-  chair: {
-    position: [number, number, number];
-    height: number;
-  };
+  chair: { position: [number, number, number]; height: number };
   aquarium: MonitorSpec;
   monitors: MonitorSpec[];
   consoles: ConsoleSpec[];
-  cables: [number, number, number][];
+  cables: [number, number, number][][];
 };
 
+/**
+ * Common rectangle of a span group on the plane facing the focus.
+ * u = lateral axis on that plane (perpendicular to the mean facing direction),
+ * v = height. Bounds include each monitor's own extents.
+ */
 export function spanRect(group: MonitorSpec[]): { min: [number, number]; max: [number, number] } {
-  const groupMonitors = group.filter(m => m.spanGroup !== undefined);
-  if (groupMonitors.length === 0) {
-    return { min: [0, 0], max: [0, 0] };
+  if (group.length === 0) return { min: [0, 0], max: [0, 0] };
+  const a = Math.atan2(
+    group.reduce((s, m) => s + Math.sin(m.rotationY), 0),
+    group.reduce((s, m) => s + Math.cos(m.rotationY), 0),
+  );
+  const rx = Math.cos(a);
+  const rz = -Math.sin(a);
+  let minU = Infinity, maxU = -Infinity, minV = Infinity, maxV = -Infinity;
+  for (const m of group) {
+    const u = m.position[0] * rx + m.position[2] * rz;
+    minU = Math.min(minU, u - m.size[0] / 2);
+    maxU = Math.max(maxU, u + m.size[0] / 2);
+    minV = Math.min(minV, m.position[1] - m.size[1] / 2);
+    maxV = Math.max(maxV, m.position[1] + m.size[1] / 2);
   }
-  const minX = Math.min(...groupMonitors.map(m => m.position[0]));
-  const maxX = Math.max(...groupMonitors.map(m => m.position[0]));
-  const minZ = Math.min(...groupMonitors.map(m => m.position[2]));
-  const maxZ = Math.max(...groupMonitors.map(m => m.position[2]));
-  return { min: [minX, minZ], max: [maxX, maxZ] };
+  return { min: [minU, minV], max: [maxU, maxV] };
 }

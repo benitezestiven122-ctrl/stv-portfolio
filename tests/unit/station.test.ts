@@ -1,4 +1,5 @@
-import { generateStation } from '../../src/components/intro/station/station';
+import { describe, expect, test } from 'vitest';
+import { generateStation, spanRect } from '../../src/components/intro/station/station';
 
 describe('station generator', () => {
   const hi = generateStation(7, 'high');
@@ -40,7 +41,22 @@ describe('station generator', () => {
   });
 
   test('cada cable tiene ≥4 puntos y empieza en una consola o monitor', () => {
-    // This is checked implicitly by the cable generation logic
-    expect(hi.cables.length).toBeGreaterThan(0);
+    const anchors = [...hi.consoles.map((c) => c.position), ...hi.monitors.map((m) => m.position)];
+    for (const cable of hi.cables) {
+      expect(cable.length).toBeGreaterThanOrEqual(4);
+      expect(anchors.some((p) => p[0] === cable[0][0] && p[1] === cable[0][1] && p[2] === cable[0][2])).toBe(true);
+    }
+  });
+
+  test('spanRect cubre los monitores del grupo', () => {
+    const r = spanRect(hi.monitors.filter((m) => m.spanGroup === 0));
+    expect(r.max[0]).toBeGreaterThan(r.min[0]);
+    expect(r.max[1]).toBeGreaterThan(r.min[1]);
+  });
+
+  test('reduced determinista y chico', () => {
+    const a = generateStation(3, 'reduced');
+    expect(generateStation(3, 'reduced')).toEqual(a);
+    expect(a.monitors.length).toBeLessThanOrEqual(12);
   });
 });
