@@ -4,6 +4,7 @@ export type UiKey =
   | 'cta.contact' | 'nav.intro' | 'nav.about' | 'nav.disciplines' | 'nav.contact'
   | 'selector.boot' | 'selector.hint'
   | 'contact.send' | 'contact.ok' | 'contact.error' | 'contact.mailto'
+  | 'contact.name' | 'contact.email' | 'contact.message' | 'contact.invalid' | 'contact.sending'
   | 'project.back';
 
 const translations: Record<Locale, Record<UiKey, string>> = {
@@ -19,6 +20,11 @@ const translations: Record<Locale, Record<UiKey, string>> = {
     'contact.ok': '¡Enviado!',
     'contact.error': 'Error al enviar',
     'contact.mailto': 'mailto:',
+    'contact.name': 'Nombre',
+    'contact.email': 'Email',
+    'contact.message': 'Mensaje',
+    'contact.invalid': 'Introduce un email válido',
+    'contact.sending': 'Enviando...',
     'project.back': 'Volver'
   },
   en: {
@@ -33,6 +39,11 @@ const translations: Record<Locale, Record<UiKey, string>> = {
     'contact.ok': 'Sent!',
     'contact.error': 'Send error',
     'contact.mailto': 'mailto:',
+    'contact.name': 'Name',
+    'contact.email': 'Email',
+    'contact.message': 'Message',
+    'contact.invalid': 'Enter a valid email',
+    'contact.sending': 'Sending...',
     'project.back': 'Back'
   }
 };

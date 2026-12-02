@@ -4,6 +4,7 @@ import Navbar from '../../components/shell/Navbar.astro';
 import Intro from '../../components/intro/Intro';
 import CrtSelector from '../../components/selector/CrtSelector';
 import ScrollExpansion from '../../components/about/ScrollExpansion';
+import ContactSection from '../../components/contact/ContactSection.astro';
 import { getDisciplines, getSite } from '../../lib/content';
 import type { Locale } from '../../lib/shared';
 
@@ -28,6 +29,7 @@ const sections = ['intro', 'about', 'disciplines', 'contacto'];
       <section id={id} data-section={id} style={id === 'intro' ? 'min-height: 100vh;' : id === 'about' ? '' : 'min-height: 100vh; padding: 6rem 2rem;'}>
         {id === 'intro' && <Intro client:only="react" locale={locale} word="MOTIONS" logoSrc="/brand/logotipo.png" />}
         {id === 'about' && <ScrollExpansion client:visible media={site.about.media} title={site.about.title} body={site.about.body} />}
+        {id === 'contacto' && <ContactSection locale={locale} contact={site.contact} title={site.sectionTitles.contact} />}
         {id === 'disciplines' && <CrtSelector client:visible locale={locale} disciplines={disciplines} />}
       </section>
     ))}

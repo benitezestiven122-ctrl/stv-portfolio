@@ -269,8 +269,8 @@ test('cada cable tiene ≥4 puntos y empieza en una consola o monitor', ...);
 - Consumes: `Site['contact']` (Task 3); `PUBLIC_WEB3FORMS_KEY` (env).
 - Produces: sección `id="contacto"` (destino de todos los CTA).
 
-- [ ] **Step 1: Tests e2e** (con `page.route('https://api.web3forms.com/submit', ...)`): envío válido muestra `contact.ok`; respuesta 500 muestra `contact.error` y el enlace `mailto:`; email inválido bloquea el envío con mensaje; con JS deshabilitado el `<form>` hace POST nativo a Web3Forms y el `mailto:` sigue visible; se ven enlaces a email, redes, LinkedIn y Workana (placeholders).
-- [ ] **Step 2:** FAIL. **Step 3:** implementar (estilo de terminal CRT, botón en amaranto). **Step 4:** PASS. **Step 5:** Commit.
+- [x] **Step 1: Tests e2e** (con `page.route('https://api.web3forms.com/submit', ...)`): envío válido muestra `contact.ok`; respuesta 500 muestra `contact.error` y el enlace `mailto:`; email inválido bloquea el envío con mensaje; con JS deshabilitado el `<form>` hace POST nativo a Web3Forms y el `mailto:` sigue visible; se ven enlaces a email, redes, LinkedIn y Workana (placeholders).
+- [x] **Step 2:** FAIL. **Step 3:** implementar (estilo de terminal CRT, botón en amaranto). **Step 4:** PASS. **Step 5:** Commit.
 
 ### Task 12: Sanity (solo medios y títulos)
 

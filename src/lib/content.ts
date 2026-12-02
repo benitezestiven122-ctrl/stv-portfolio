@@ -22,7 +22,11 @@ export async function getSite(l: Locale): Promise<Site> {
         : 'Sample text: the studio introduction will go here.',
       media: withPlaceholder({ kind: 'video', src: '/placeholders/about/reel.mp4', poster: '/placeholders/about/reel.webp' }, 'video', 'reel', 'about')
     },
-    contact: { email: 'hola@example.com', links: [] }
+    contact: { email: 'hola@example.com', links: [
+      { label: 'Instagram', href: 'https://instagram.com/example' },
+      { label: 'LinkedIn', href: 'https://linkedin.com/in/example' },
+      { label: 'Workana', href: 'https://www.workana.com/freelancer/example' }
+    ] }
   };
 }
 

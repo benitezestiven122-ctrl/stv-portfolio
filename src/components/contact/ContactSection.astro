@@ -1,0 +1,56 @@
+---
+import ContactForm from './ContactForm';
+import { t } from '../../i18n/ui';
+import type { Locale } from '../../lib/shared';
+import type { Site } from '../../lib/types';
+
+interface Props {
+  locale: Locale;
+  contact: Site['contact'];
+  title: string;
+}
+
+const { locale, contact, title } = Astro.props;
+const accessKey = import.meta.env.PUBLIC_WEB3FORMS_KEY ?? '';
+---
+
+<div class="stv-contact">
+  <h2 class="stv-contact__title">{title}</h2>
+  <ContactForm client:load locale={locale} email={contact.email} accessKey={accessKey} />
+  <ul class="stv-contact__links">
+    <li><a href={`${t(locale, 'contact.mailto')}${contact.email}`}>{contact.email}</a></li>
+    {contact.links.map((l) => <li><a href={l.href} rel="noopener noreferrer" target="_blank">{l.label}</a></li>)}
+  </ul>
+</div>
+
+<style is:global>
+  .stv-contact {
+    max-width: 40rem;
+    margin: 0 auto;
+    padding-bottom: 6rem;
+    font-family: 'Sarpanch', system-ui, sans-serif;
+    color: var(--stv-sky);
+  }
+  .stv-contact__title { font-size: 2rem; margin-bottom: 1.5rem; }
+  .stv-contact__links { display: flex; flex-wrap: wrap; gap: 1rem 1.5rem; list-style: none; padding: 0; margin: 2rem 0 0; }
+  .stv-contact__links a { color: var(--stv-bell); text-decoration: underline; }
+  .stv-form {
+    display: grid; gap: 1rem; padding: 1.25rem;
+    background: var(--stv-coffee); border: 1px solid var(--stv-bell); border-radius: 6px;
+    font-family: 'Courier New', ui-monospace, monospace;
+  }
+  .stv-form label { display: grid; gap: 0.35rem; font-size: 0.875rem; }
+  .stv-form input, .stv-form textarea {
+    background: #000; color: var(--stv-sky); border: 1px solid var(--stv-persian);
+    padding: 0.6rem; font: inherit; border-radius: 3px;
+  }
+  .stv-form input:focus, .stv-form textarea:focus { outline: 2px solid var(--stv-bell); outline-offset: 1px; }
+  .stv-form button {
+    justify-self: start; background: var(--stv-amaranth); color: #fff; border: 0;
+    padding: 0.7rem 1.6rem; font: inherit; font-weight: 700; cursor: pointer; border-radius: 3px;
+  }
+  .stv-form button:disabled { opacity: 0.6; cursor: wait; }
+  .stv-form__alert { color: var(--stv-amaranth); margin: 0; }
+  .stv-form__status a { color: var(--stv-bell); }
+  .stv-form__honey { position: absolute; left: -9999px; }
+</style>
