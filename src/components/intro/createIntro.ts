@@ -301,7 +301,10 @@ export async function createIntro(canvas: HTMLCanvasElement, opts: IntroOptions)
     });
     letterFields.forEach((t) => t.dispose());
     logoTexture?.dispose();
-    composer?.passes.forEach((p) => (p as { dispose?: () => void }).dispose?.());
+    composer?.passes.forEach((p) => {
+      if (p instanceof UnrealBloomPass) p.materialHighPassFilter?.dispose();
+      (p as { dispose?: () => void }).dispose?.();
+    });
     composer?.dispose();
     renderer.dispose();
     renderer.forceContextLoss();
