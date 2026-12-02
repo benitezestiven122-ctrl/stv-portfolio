@@ -45,8 +45,8 @@
 **Interfaces:**
 - Produces: layout `Base.astro` con props `{ locale: Locale; title: string }`; clases Tailwind `font-display` (Sarpanch) y colores `stv-*`; `src/lib/shared.ts` con `export type Locale = 'es'|'en'` y `export type Quality = 'high'|'low'|'reduced'` (tipos compartidos para que la Ola 2 corra en paralelo).
 
-- [ ] **Step 1:** `npm create astro@latest . -- --template minimal --typescript strict`; añadir `@astrojs/react`, `@tailwindcss/vite`, `three`, `@types/three`, `motion`, `vitest`, `@playwright/test`. Configurar i18n en `astro.config.mjs`: `locales: ['es','en'], defaultLocale: 'es', routing: { prefixDefaultLocale: true }`, `output: 'static'`.
-- [ ] **Step 2: Test e2e que falla**
+- [x] **Step 1:** `npm create astro@latest . -- --template minimal --typescript strict`; añadir `@astrojs/react`, `@tailwindcss/vite`, `three`, `@types/three`, `motion`, `vitest`, `@playwright/test`. Configurar i18n en `astro.config.mjs`: `locales: ['es','en'], defaultLocale: 'es', routing: { prefixDefaultLocale: true }`, `output: 'static'`.
+- [x] **Step 2: Test e2e que falla**
 ```ts
 test('raíz redirige a /es/ y usa la fuente display', async ({ page }) => {
   await page.goto('/');
@@ -55,10 +55,10 @@ test('raíz redirige a /es/ y usa la fuente display', async ({ page }) => {
   expect(ff).toContain('Sarpanch');
 });
 ```
-- [ ] **Step 3:** `npx playwright test smoke` → FAIL.
-- [ ] **Step 4:** Convertir TTF a woff2 (`npx ttf2woff2`), `@font-face` + `@theme` con los 5 colores en `global.css`, `Base.astro` con fondo `coffee`, `src/pages/index.astro` que redirige a `/es/`, `src/pages/[locale]/index.astro` con un `h1` placeholder.
-- [ ] **Step 5:** `npx playwright test smoke` → PASS.
-- [ ] **Step 6:** Commit `chore: scaffold astro + tailwind + i18n + sarpanch`.
+- [x] **Step 3:** `npx playwright test smoke` → FAIL.
+- [x] **Step 4:** Convertir TTF a woff2 (`npx ttf2woff2`), `@font-face` + `@theme` con los 5 colores en `global.css`, `Base.astro` con fondo `coffee`, `src/pages/index.astro` que redirige a `/es/`, `src/pages/[locale]/index.astro` con un `h1` placeholder.
+- [x] **Step 5:** `npx playwright test smoke` → PASS.
+- [x] **Step 6:** Commit `chore: scaffold astro + tailwind + i18n + sarpanch`.
 
 ### Task 2: i18n de UI
 
@@ -68,14 +68,14 @@ test('raíz redirige a /es/ y usa la fuente display', async ({ page }) => {
 - Consumes: `Locale` de `src/lib/shared.ts` (Task 1).
 - Produces: `t(locale: Locale, key: UiKey): string`; `altLocalePath(path: string, to: Locale): string`.
 
-- [ ] **Step 1: Tests**
+- [x] **Step 1: Tests**
 ```ts
 expect(t('es','cta.contact')).toBe('Contáctame');
 expect(t('en','cta.contact')).toBe('Contact me');
 expect(altLocalePath('/es/3d/proyecto-1','en')).toBe('/en/3d/proyecto-1');
 expect(altLocalePath('/en/','es')).toBe('/es/');
 ```
-- [ ] **Step 2:** `npx vitest run i18n` → FAIL. **Step 3:** implementar (claves: `cta.contact`, `nav.intro`, `nav.about`, `nav.disciplines`, `nav.contact`, `selector.boot`, `selector.hint`, `contact.send`, `contact.ok`, `contact.error`, `contact.mailto`, `project.back`). **Step 4:** PASS. **Step 5:** Commit.
+- [x] **Step 2:** `npx vitest run i18n` → FAIL. **Step 3:** implementar (claves: `cta.contact`, `nav.intro`, `nav.about`, `nav.disciplines`, `nav.contact`, `selector.boot`, `selector.hint`, `contact.send`, `contact.ok`, `contact.error`, `contact.mailto`, `project.back`). **Step 4:** PASS. **Step 5:** Commit.
 
 ### Task 3: Capa de contenido con placeholders
 
@@ -92,7 +92,7 @@ expect(altLocalePath('/en/','es')).toBe('/es/');
   - `getSite(l: Locale): Promise<Site>`, `getDisciplines(l): Promise<Discipline[]>`, `getProjects(l, discipline: string): Promise<Project[]>`, `getProject(l, discipline, slug): Promise<Project | null>`
 - Nombre, leyenda, stats y skills de disciplina viven en `src/data/disciplines.ts` (código, no CMS); sus medios (`card`, `model`) vienen del CMS.
 
-- [ ] **Step 1: Tests**
+- [x] **Step 1: Tests**
 ```ts
 test('sin SANITY_PROJECT_ID usa placeholders: 6 disciplinas en orden', async () => {
   const d = await getDisciplines('es');
@@ -113,7 +113,7 @@ test('getProject inexistente devuelve null', async () => {
   expect(await getProject('es','3d','no-existe')).toBeNull();
 });
 ```
-- [ ] **Step 2:** FAIL. **Step 3:** implementar; las rutas de placeholder siguen la convención de la Task 4 (`/placeholders/<categoria>/<key>.webp`). **Step 4:** PASS. **Step 5:** Commit.
+- [x] **Step 2:** FAIL. **Step 3:** implementar; las rutas de placeholder siguen la convención de la Task 4 (`/placeholders/<categoria>/<key>.webp`). **Step 4:** PASS. **Step 5:** Commit.
 
 ### Task 4: Placeholders visuales coherentes con la estética
 
@@ -130,11 +130,11 @@ Puede correr en paralelo con las Tasks 2, 3, 5 y 6.
   - `models/<slug>.glb` NO se genera aquí (la Task 8 usa primitivas).
 - Dirección de arte para todas las imágenes (copiar literal en cada prompt): *"retrofuturistic machine, CRT monitor glow, scanlines, analog static, cables, cream and grey plastic housings, deep dark purple-black background #160a1a, blue screen light #449dd1 #78c0e0 #192bc2, accents of dark amaranth red #9c0d38, cinematic, voxel-ish detail, no text, no logos"*.
 
-- [ ] **Step 1: Test**: `manifest.json` lista las 81 claves; el test verifica que cada una existe en `public/placeholders/` y que las `.webp` miden lo indicado (leer con `sharp`).
-- [ ] **Step 2:** FAIL.
-- [ ] **Step 3:** Generar con el skill `blueprint-studio:asset-generator`: primero crear un Style "STV Retrofuturo" con `blueprint-studio:style-gym` a partir de `docs/reference/intro-moodboard/*` y la paleta; luego generar cards, covers y OG en ese Style. Alternativa: skill `cellcog:image-generation-cellcog` solo si su uso es gratuito (presupuesto $0). Lo que la cuota gratis no cubra lo genera `fallback.mjs` (sharp: ruido de estática, scanlines, viñeta, texto ASCII del slug en `#78c0e0` sobre `#160a1a`).
-- [ ] **Step 4:** `videos.mjs` arma `reel.mp4` con ffmpeg: secuencia de 5 covers con zoom lento + capa de ruido (`noise=alls=20:allf=t`), scanlines y viñeta; `-c:v libx264 -preset veryfast -crf 23 -an`.
-- [ ] **Step 5:** PASS. **Step 6:** Commit `chore: placeholders retrofuturistas`.
+- [x] **Step 1: Test**: `manifest.json` lista las 81 claves; el test verifica que cada una existe en `public/placeholders/` y que las `.webp` miden lo indicado (leer con `sharp`).
+- [x] **Step 2:** FAIL.
+- [x] **Step 3:** Generar con el skill `blueprint-studio:asset-generator`: primero crear un Style "STV Retrofuturo" con `blueprint-studio:style-gym` a partir de `docs/reference/intro-moodboard/*` y la paleta; luego generar cards, covers y OG en ese Style. Alternativa: skill `cellcog:image-generation-cellcog` solo si su uso es gratuito (presupuesto $0). Lo que la cuota gratis no cubra lo genera `fallback.mjs` (sharp: ruido de estática, scanlines, viñeta, texto ASCII del slug en `#78c0e0` sobre `#160a1a`).
+- [x] **Step 4:** `videos.mjs` arma `reel.mp4` con ffmpeg: secuencia de 5 covers con zoom lento + capa de ruido (`noise=alls=20:allf=t`), scanlines y viñeta; `-c:v libx264 -preset veryfast -crf 23 -an`.
+- [x] **Step 5:** PASS. **Step 6:** Commit `chore: placeholders retrofuturistas`.
 
 ### Task 5: Shell: navbar, CTA persistente y sistema de secciones
 
@@ -146,7 +146,7 @@ Puede correr en paralelo con las Tasks 2, 3, 5 y 6.
   - `useActive(ref: RefObject<Element>, margin?: string): boolean` (hook React; port de `useActive` en `heatwave.tsx`).
   - CTA: `<a data-cta="contact" href="#contacto">`; en detalle de proyecto `href="/<locale>/#contacto"`.
 
-- [ ] **Step 1: Tests**
+- [x] **Step 1: Tests**
 ```ts
 expect(detectQuality({reducedMotion:true,coarsePointer:false,width:1920})).toBe('reduced');
 expect(detectQuality({reducedMotion:false,coarsePointer:true,width:390})).toBe('low');
@@ -154,7 +154,7 @@ expect(detectQuality({reducedMotion:false,coarsePointer:false,width:1440,deviceM
 expect(detectQuality({reducedMotion:false,coarsePointer:false,width:1440,deviceMemory:8})).toBe('high');
 ```
 e2e (desktop 1440×900 y móvil 390×844): al hacer scroll a cada `section[data-section]` existe un `[data-cta="contact"]` visible en el viewport; en móvil está dentro de la barra inferior fija.
-- [ ] **Step 2:** FAIL. **Step 3:** implementar; navbar basada en la de `heatwave.tsx` (panel biselado, enlaces numerados `01..04`, menú móvil con Escape), sin el botón Play, con `ContactCta`. **Step 4:** PASS. **Step 5:** Commit.
+- [x] **Step 2:** FAIL. **Step 3:** implementar; navbar basada en la de `heatwave.tsx` (panel biselado, enlaces numerados `01..04`, menú móvil con Escape), sin el botón Play, con `ContactCta`. **Step 4:** PASS. **Step 5:** Commit.
 
 ### Task 6: Intro — generador de la estación (lógica pura)
 
@@ -170,7 +170,7 @@ e2e (desktop 1440×900 y móvil 390×844): al hacer scroll a cada `section[data-
   - `generateStation(seed: number, quality: Quality): Station`
   - `spanRect(group: MonitorSpec[]): { min: [number,number]; max: [number,number] }` (rectángulo común en el plano de proyección hacia `focus`).
 
-- [ ] **Step 1: Tests**
+- [x] **Step 1: Tests**
 ```ts
 const hi = generateStation(7,'high'), lo = generateStation(7,'low');
 test('determinista', () => expect(generateStation(7,'high')).toEqual(hi));
@@ -201,7 +201,7 @@ test('hay al menos 2 grupos span con ≥3 monitores', () => {
 });
 test('cada cable tiene ≥4 puntos y empieza en una consola o monitor', ...);
 ```
-- [ ] **Step 2:** FAIL. **Step 3:** implementar: monitores en anfiteatro (3-5 filas en arco, radio creciente con la altura) hacia `focus`; acuario centrado detrás de la silla; consolas en arco bajo; cables con puntos de control que caen por gravedad entre dos anclajes (catenaria aproximada) más algunos colgando del techo. `rng.ts` = mulberry32. **Step 4:** PASS. **Step 5:** Commit.
+- [x] **Step 2:** FAIL. **Step 3:** implementar: monitores en anfiteatro (3-5 filas en arco, radio creciente con la altura) hacia `focus`; acuario centrado detrás de la silla; consolas en arco bajo; cables con puntos de control que caen por gravedad entre dos anclajes (catenaria aproximada) más algunos colgando del techo. `rng.ts` = mulberry32. **Step 4:** PASS. **Step 5:** Commit.
 
 ### Task 7: Intro — escena three.js
 
@@ -236,8 +236,8 @@ test('cada cable tiene ≥4 puntos y empieza en una consola o monitor', ...);
 - Consumes: `Discipline[]` (Task 3), `useActive` (Task 5), `Quality` (Task 1).
 - Produces: `<CrtSelector locale disciplines={Discipline[]} />` (isla `client:visible`); cada opción es un `<a href="/<locale>/<slug>/">`; `createAsciiObject(container, { modelSrc?: string; fallback: PrimitiveKind }) → { show(kind|src): void; setActive(a): void; dispose(): void }`; `primitiveFor(slug): PrimitiveKind`.
 
-- [ ] **Step 1: Tests** `primitiveFor` devuelve un tipo distinto para cada uno de los 6 slugs (cubo facetado para 3d, lápiz para ilustracion, rollo de película para motion, mezclador para vj, ventana de navegador para diseno-web, llaves `{}` para desarrollo-web). e2e: la sección arranca con texto de boot y luego lista 6 opciones; `ArrowDown` ×2 + `Enter` navega a `/es/motion/`; tocar una opción en 390×844 navega; la opción resaltada muestra nombre, leyenda, stats y skills; con `modelSrc` inválido se ve la primitiva.
-- [ ] **Step 2:** FAIL. **Step 3:** implementar: marco CRT en CSS/SVG con curvatura, scanlines y glow; boot de 1,2 s (líneas de texto tipo BIOS con `selector.boot`); objeto girando con `AsciiEffect` de three (charset `" .:-=+*#%@"`, color `#78c0e0`); el objeto carga `.glb` con `GLTFLoader` si hay `model.src`, si no la primitiva. Libera el renderer al salir de pantalla. **Step 4:** PASS. **Step 5:** Commit.
+- [x] **Step 1: Tests** `primitiveFor` devuelve un tipo distinto para cada uno de los 6 slugs (cubo facetado para 3d, lápiz para ilustracion, rollo de película para motion, mezclador para vj, ventana de navegador para diseno-web, llaves `{}` para desarrollo-web). e2e: la sección arranca con texto de boot y luego lista 6 opciones; `ArrowDown` ×2 + `Enter` navega a `/es/motion/`; tocar una opción en 390×844 navega; la opción resaltada muestra nombre, leyenda, stats y skills; con `modelSrc` inválido se ve la primitiva.
+- [x] **Step 2:** FAIL. **Step 3:** implementar: marco CRT en CSS/SVG con curvatura, scanlines y glow; boot de 1,2 s (líneas de texto tipo BIOS con `selector.boot`); objeto girando con `AsciiEffect` de three (charset `" .:-=+*#%@"`, color `#78c0e0`); el objeto carga `.glb` con `GLTFLoader` si hay `model.src`, si no la primitiva. Libera el renderer al salir de pantalla. **Step 4:** PASS. **Step 5:** Commit.
 
 ### Task 9: Presentación con scroll-expansion
 
