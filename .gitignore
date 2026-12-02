@@ -5,3 +5,7 @@ dist/
 
 .superpowers/
 public/styles/
+
+logs/
+test-results/
+playwright-report/
