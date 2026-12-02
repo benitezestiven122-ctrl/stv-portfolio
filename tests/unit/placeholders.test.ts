@@ -15,6 +15,7 @@ const manifest: { file: string; width?: number; height?: number }[] = JSON.parse
 const expected: Record<string, [number, number]> = {};
 for (const d of disciplineDefs) {
   expected[`cards/${d.slug}.webp`] = [900, 1200];
+  expected[`models/${d.slug}.webp`] = [1600, 1000]; // model poster, one per discipline
   for (let n = 1; n <= PROJECTS_PER_DISCIPLINE; n++) {
     const pid = `${d.slug}-proyecto-${n}`;
     expected[`projects/${pid}.webp`] = [1600, 1000];
@@ -30,6 +31,10 @@ describe('placeholders', () => {
     for (const k of Object.keys(expected)) expect(files, k).toContain(k);
     expect(files).toContain('about/reel.mp4');
     expect(files).toContain('brand/favicon.svg');
+  });
+
+  it('ships no glb files', () => {
+    expect(manifest.filter(m => m.file.endsWith('.glb'))).toEqual([]);
   });
 
   it('every file exists', () => {

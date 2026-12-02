@@ -122,6 +122,8 @@ async function emit(file, w, h, label, fmt = 'webp') {
 
 for (const d of DISCIPLINES) {
   await emit(`cards/${d}.webp`, 900, 1200, d.toUpperCase());
+  // Model poster, shown while the model src is '' (key = discipline slug, see content.ts).
+  await emit(`models/${d}.webp`, 1600, 1000, `${d.toUpperCase()} // MODEL`);
   for (let n = 1; n <= PROJECTS_PER_DISCIPLINE; n++) {
     const pid = `${d}-proyecto-${n}`;
     await emit(`projects/${pid}.webp`, 1600, 1000, `${d.toUpperCase()} // 0${n}`);

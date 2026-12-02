@@ -5,6 +5,11 @@
     "height": 1200
   },
   {
+    "file": "models/3d.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
     "file": "projects/3d-proyecto-1.webp",
     "width": 1600,
     "height": 1000
@@ -88,6 +93,11 @@
     "file": "cards/ilustracion.webp",
     "width": 900,
     "height": 1200
+  },
+  {
+    "file": "models/ilustracion.webp",
+    "width": 1600,
+    "height": 1000
   },
   {
     "file": "projects/ilustracion-proyecto-1.webp",
@@ -175,6 +185,11 @@
     "height": 1200
   },
   {
+    "file": "models/motion.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
     "file": "projects/motion-proyecto-1.webp",
     "width": 1600,
     "height": 1000
@@ -258,6 +273,11 @@
     "file": "cards/vj.webp",
     "width": 900,
     "height": 1200
+  },
+  {
+    "file": "models/vj.webp",
+    "width": 1600,
+    "height": 1000
   },
   {
     "file": "projects/vj-proyecto-1.webp",
@@ -345,6 +365,11 @@
     "height": 1200
   },
   {
+    "file": "models/diseno-web.webp",
+    "width": 1600,
+    "height": 1000
+  },
+  {
     "file": "projects/diseno-web-proyecto-1.webp",
     "width": 1600,
     "height": 1000
@@ -428,6 +453,11 @@
     "file": "cards/desarrollo-web.webp",
     "width": 900,
     "height": 1200
+  },
+  {
+    "file": "models/desarrollo-web.webp",
+    "width": 1600,
+    "height": 1000
   },
   {
     "file": "projects/desarrollo-web-proyecto-1.webp",
