@@ -40,6 +40,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { Quality } from '../../lib/shared';
+import { consoleParts } from './station/consoleParts';
 import { FLOOR, VIEW_EYE, generateStation, spanRect } from './station/station';
 import type { MonitorSpec, Station } from './station/station';
 import { CHANNEL_ID, createCrtMaterial } from './screens/crtMaterial';
@@ -85,19 +86,20 @@ const CHANNEL_BY_NAME = CHANNEL_ID as Record<string, number>;
 const inOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
-type Item = { p: [number, number, number]; s: [number, number, number]; rotY: number; color: number };
+type Item = { p: [number, number, number]; s: [number, number, number]; rotY: number; rotX: number; color: number };
 
 /** Collects boxes or cylinders and bakes them into one InstancedMesh. */
 class Batch {
   items: Item[] = [];
-  /** Adds a part at a local offset from a base position, rotated by the base yaw. */
-  add(base: [number, number, number], rotY: number, o: [number, number, number], s: [number, number, number], color: number) {
+  /** Adds a part at a local offset from a base position, rotated by the base yaw (then tilted by rotX about its own x). */
+  add(base: [number, number, number], rotY: number, o: [number, number, number], s: [number, number, number], color: number, rotX = 0) {
     const c = Math.cos(rotY);
     const sn = Math.sin(rotY);
     this.items.push({
       p: [base[0] + o[0] * c + o[2] * sn, base[1] + o[1], base[2] - o[0] * sn + o[2] * c],
       s,
       rotY,
+      rotX,
       color,
     });
   }
@@ -108,7 +110,7 @@ class Batch {
     const col = new Color();
     this.items.forEach((it, i) => {
       dummy.position.set(...it.p);
-      dummy.rotation.set(0, it.rotY, 0);
+      dummy.rotation.set(it.rotX, it.rotY, 0, 'YXZ');
       dummy.scale.set(...it.s);
       dummy.updateMatrix();
       mesh.setMatrixAt(i, dummy.matrix);
@@ -368,6 +370,10 @@ export async function createIntro(canvas: HTMLCanvasElement, opts: IntroOptions)
     const lambert = new MeshLambertMaterial({ color: 0xffffff });
     const boxes = new Batch();
     const cyls = new Batch();
+    const keys = new Batch();
+    const faders = new Batch();
+    const knobs = new Batch();
+    const leds = new Batch();
     const all: MonitorSpec[] = [aq, ...station.monitors];
     const roundedGeo = new RoundedBoxGeometry(1, 1, 1, 2, 0.05);
     const byStyle = new Map<string, MonitorSpec[]>();
@@ -416,30 +422,30 @@ export async function createIntro(canvas: HTMLCanvasElement, opts: IntroOptions)
     for (const c of station.consoles) {
       const base = c.position;
       const r = c.rotationY;
-      boxes.add(base, r, [0, -0.25, 0], [c.width, 0.5, 1.6], DARK);
-      boxes.add(base, r, [-c.width / 2 + 0.2, -0.9, 0.5], [0.15, 1.0, 0.15], DARK);
-      boxes.add(base, r, [c.width / 2 - 0.2, -0.9, 0.5], [0.15, 1.0, 0.15], DARK);
-      for (let k = 0; k < c.keys; k++) {
-        const col = k % 2;
-        const idx = Math.floor(k / 2);
-        const per = Math.ceil(c.keys / 2);
-        const x = (idx / Math.max(1, per - 1) - 0.5) * (c.width - 0.6);
-        boxes.add(base, r, [x, 0.04, -0.5 + col * 0.3], [0.18, 0.08, 0.22], (k * 7) % 5 === 0 ? AMARANTO : CREAM);
-      }
-      for (let k = 0; k < c.faders; k++) {
-        const x = (k / Math.max(1, c.faders - 1) - 0.5) * (c.width - 0.6);
-        boxes.add(base, r, [x, 0.01, 0.45], [0.05, 0.03, 0.5], 0x111114);
-        boxes.add(base, r, [x, 0.08, 0.3 + ((k * 37) % 10) / 30], [0.14, 0.1, 0.1], k % 3 === 0 ? BLUE : GRAY);
-      }
-      for (let k = 0; k < c.knobs; k++) {
-        const x = (k / Math.max(1, c.knobs - 1) - 0.5) * (c.width - 0.6);
-        cyls.add(base, r, [x, 0.09, 0.08], [0.1, 0.12, 0.1], k % 4 === 0 ? AMARANTO : GRAY);
-      }
+      const parts = consoleParts(c, quality);
+      for (const p of parts.body) boxes.add(base, r, p.o, p.s, p.color, p.rotX);
+      for (const p of parts.keys) keys.add(base, r, p.o, p.s, p.color, p.rotX);
+      for (const p of parts.faders) faders.add(base, r, p.o, p.s, p.color, p.rotX);
+      for (const p of parts.knobs) knobs.add(base, r, p.o, p.s, p.color, p.rotX);
+      for (const p of parts.leds) leds.add(base, r, p.o, p.s, p.color, p.rotX);
       for (let k = 0; k < c.antennas; k++) {
         const x = k % 2 ? c.width / 2 - 0.25 : -c.width / 2 + 0.25;
         cyls.add(base, r, [x, 0.9, -0.7], [0.03, 2, 0.03], 0x222226);
       }
     }
+    // Console controls: one InstancedMesh per part type. Keys and fader caps share a rounded cap, knobs a
+    // tapered cylinder; LEDs are unlit so they read as lights (and bloom on high).
+    const capGeo = new RoundedBoxGeometry(1, 1, 1, 1, 0.2);
+    const knobGeo = new CylinderGeometry(0.75, 1, 1, 12);
+    const ledMat = new MeshBasicMaterial({ color: 0xffffff });
+    for (const [batch, geo, mat] of [[keys, capGeo, lambert], [faders, capGeo, lambert], [knobs, knobGeo, lambert], [leds, unitBox, ledMat]] as const) {
+      const mesh = batch.build(geo, mat);
+      if (mesh) { mesh.frustumCulled = false; scene.add(mesh); }
+    }
+    // Unused when a tier has no part of a type: dispose() only reaches what is in the scene.
+    if (!leds.items.length) ledMat.dispose();
+    if (!keys.items.length && !faders.items.length) capGeo.dispose();
+    if (!knobs.items.length) knobGeo.dispose();
     const boxMesh = boxes.build(unitBox, lambert);
     const cylMesh = cyls.build(unitCyl, lambert);
     if (boxMesh) { boxMesh.frustumCulled = false; scene.add(boxMesh); }
@@ -500,7 +506,8 @@ export async function createIntro(canvas: HTMLCanvasElement, opts: IntroOptions)
       let x = -wordWidth / 2;
       fields.forEach((f) => {
         letterFields.push(f.texture);
-        const mesh = carveLetter(f, 0.8, 0.08, TITLE_PALETTE, shine);
+        // Deeper extrusion, wider bevel and thicker strokes than the heatwave original, for relief over the monitors.
+        const mesh = carveLetter(f, 1.0, 0.13, TITLE_PALETTE, shine, 0.1, 0.12);
         mesh.position.set(x + f.width / 2, 0, 0);
         title.add(mesh);
         letters.push({ mesh, baseY: 0, click: -1 });

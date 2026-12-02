@@ -2,19 +2,23 @@ import { BoxGeometry, Color, LinearSRGBColorSpace, Matrix4, Mesh, ShaderMaterial
 import type { GlyphField } from './sdfGlyph';
 
 // The letter raymarcher is ported from docs/reference/heatwave.tsx (carve + LETTER shader). The spotlight
-// uniforms are dropped, and a uLit uniform dims a letter that has not lit up yet.
+// uniforms are dropped, and a uLit uniform dims a letter that has not lit up yet. uBold thickens the strokes by
+// offsetting the field, and rays that miss the solid paint a dark outline fading into an amaranth halo, so the
+// word reads over the bright monitors on every tier (bloom only runs on high).
 
 /** On/off pattern of a neon tube catching power, sampled by progress */
 export const FLICKER = [1, 0, 1, 0.2, 1, 0, 1];
 
-export type Palette = { top: string; mid: string; bottom: string; side: string; edge: string };
+export type Palette = { top: string; mid: string; bottom: string; side: string; edge: string; glow: string };
 
 export const TITLE_PALETTE: Palette = {
   top: '#ff6b8a',
   mid: '#9c0d38',
   bottom: '#4a0418',
   side: '#160a1a',
-  edge: '#78c0e0',
+  edge: '#ffc4d4',
+  /** Brand amaranth (--stv-amaranth in src/styles/global.css). */
+  glow: '#9c0d38',
 };
 
 const VERTEX = /* glsl */ `
@@ -40,6 +44,9 @@ const FRAGMENT = /* glsl */ `
   uniform vec3 uFaceBottom;
   uniform vec3 uSide;
   uniform vec3 uEdge;
+  uniform vec3 uGlowColor;
+  uniform float uBold;
+  uniform float uHalo;
   uniform float uShine;
   uniform float uGlow;
   uniform float uLit;
@@ -52,7 +59,7 @@ const FRAGMENT = /* glsl */ `
   }
 
   float solid(vec3 p) {
-    vec2 w = vec2(field(p.xy) + uBevel, abs(p.z) - (uHalfDepth - uBevel));
+    vec2 w = vec2(field(p.xy) - uBold + uBevel, abs(p.z) - (uHalfDepth - uBevel));
     return min(max(w.x, w.y), 0.0) + length(max(w, 0.0)) - uBevel;
   }
 
@@ -77,15 +84,30 @@ const FRAGMENT = /* glsl */ `
     vec3 ray = normalize(vLocal - origin);
     vec3 p = vLocal;
     bool hit = false;
+    float near = 1e3;
 
     for (int i = 0; i < 64; i++) {
       float d = solid(p);
+      near = min(near, d);
       if (d < 0.003) { hit = true; break; }
       p += ray * max(d * 0.9, 0.006);
       if (any(greaterThan(abs(p), uBox + 0.02))) break;
     }
 
-    if (!hit) discard;
+    if (!hit) {
+      // Miss: a tight dark outline, then the amaranth glow fading out within the field's spread.
+      float gap = max(near, 0.0);
+      float core = 1.0 - smoothstep(0.04, 0.1, gap);
+      float halo = exp(-gap / uHalo);
+      // Fades out before the edge of the field, where the distance saturates, so the box never shows.
+      float fade = 1.0 - smoothstep(0.55, 0.95, gap / max(uSpread - uBold, 0.001));
+      float alpha = max(halo * 0.75, core * 0.95) * fade * (0.35 + 0.65 * uLit) * uOpacity;
+      if (alpha < 0.02) discard;
+      vec3 glow = uGlowColor * (1.4 + 1.6 * uGlow);
+      gl_FragColor = vec4(mix(glow, uGlowColor * 0.12, core), alpha);
+      gl_FragDepth = gl_FragCoord.z;
+      return;
+    }
 
     vec3 n = normalAt(p);
     vec3 world = (modelMatrix * vec4(p, 1.0)).xyz;
@@ -109,7 +131,8 @@ const FRAGMENT = /* glsl */ `
     vec3 col = base * (0.5 + 0.48 * diffuse);
     col += sky(reflected) * (0.06 + fresnel * 0.42) * mix(0.5, 1.0, facing);
     col += vec3(1.0, 0.86, 0.66) * glint * 1.2;
-    col += uEdge * bevel * (0.75 + uGlow);
+    col += uEdge * bevel * (1.3 + uGlow);
+    col += uGlowColor * (1.0 - facing) * (0.6 + 2.4 * uGlow);
 
     float sweep = (world.x * 0.07 + world.y * 0.09 - uShine) * 7.0;
     col += vec3(1.0, 0.95, 0.9) * exp(-sweep * sweep) * facing * 0.75;
@@ -128,8 +151,19 @@ const tone = (hex: string) => new Color().setStyle(hex, LinearSRGBColorSpace);
 
 export type LetterMesh = Mesh<BoxGeometry, ShaderMaterial>;
 
-/** One letter as a raymarched bevelled solid inside a box that bounds its distance field. */
-export function carveLetter(field: GlyphField, depth: number, bevel: number, palette: Palette, shine: { value: number }): LetterMesh {
+/**
+ * One letter as a raymarched bevelled solid inside a box that bounds its distance field. `bold` thickens the
+ * strokes (world units, kept well below the field's spread); `halo` is the falloff of the outline glow.
+ */
+export function carveLetter(
+  field: GlyphField,
+  depth: number,
+  bevel: number,
+  palette: Palette,
+  shine: { value: number },
+  bold = 0,
+  halo = 0.08,
+): LetterMesh {
   const inverse = new Matrix4();
   const material = new ShaderMaterial({
     uniforms: {
@@ -145,6 +179,9 @@ export function carveLetter(field: GlyphField, depth: number, bevel: number, pal
       uFaceBottom: { value: tone(palette.bottom) },
       uSide: { value: tone(palette.side) },
       uEdge: { value: tone(palette.edge) },
+      uGlowColor: { value: tone(palette.glow) },
+      uBold: { value: bold },
+      uHalo: { value: halo },
       uShine: shine,
       uGlow: { value: 0 },
       uLit: { value: 0 },
@@ -152,6 +189,10 @@ export function carveLetter(field: GlyphField, depth: number, bevel: number, pal
     },
     vertexShader: VERTEX,
     fragmentShader: FRAGMENT,
+    // The halo blends over the monitors. The solid needs no depth writes: the raymarch occludes it against
+    // itself, and nothing drawn after the letters sits behind them.
+    transparent: true,
+    depthWrite: false,
   });
 
   const mesh = new Mesh(new BoxGeometry(field.width, field.height, depth), material);
