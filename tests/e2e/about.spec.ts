@@ -37,7 +37,7 @@ test('reduced motion: shown expanded, text visible, no animation needed', async 
   await page.locator(MEDIA).scrollIntoViewIfNeeded();
   await expect.poll(() => widthRatio(page)).toBeGreaterThanOrEqual(0.95);
   await expect(page.locator(TEXT)).toHaveCSS('opacity', '1');
-  const h = await page.locator(SECTION).evaluate((s) => s.offsetHeight / window.innerHeight);
+  const h = await page.locator(SECTION).evaluate((s) => (s as HTMLElement).offsetHeight / window.innerHeight);
   expect(h).toBeLessThan(2);
 });
 

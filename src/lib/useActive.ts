@@ -1,7 +1,7 @@
 import { useEffect, useState, type RefObject } from 'react';
 
 /** True while the referenced element intersects the viewport (plus margin). */
-export function useActive(ref: RefObject<Element>, margin: string = '0px'): boolean {
+export function useActive(ref: RefObject<Element | null>, margin: string = '0px'): boolean {
   const [active, setActive] = useState(false);
 
   useEffect(() => {
