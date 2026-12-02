@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { generateStation, spanRect } from '../../src/components/intro/station/station';
 
+import { CABLE_FLOOR, sagCable } from '../../src/components/intro/station/cables';
+
 describe('station generator', () => {
   const hi = generateStation(7, 'high');
   const lo = generateStation(7, 'low');
@@ -58,5 +60,12 @@ describe('station generator', () => {
     const a = generateStation(3, 'reduced');
     expect(generateStation(3, 'reduced')).toEqual(a);
     expect(a.monitors.length).toBeLessThanOrEqual(12);
+  });
+
+  test('los cables nunca bajan del piso', () => {
+    for (const st of [hi, lo, generateStation(3, 'reduced')])
+      for (const c of st.cables) for (const p of c) expect(p[1]).toBeGreaterThanOrEqual(CABLE_FLOOR);
+    const deep = sagCable([0, 0, 0], [1, 0, 0], 9);
+    expect(Math.min(...deep.map((p) => p[1]))).toBeGreaterThanOrEqual(CABLE_FLOOR);
   });
 });

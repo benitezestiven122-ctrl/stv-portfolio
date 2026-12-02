@@ -2,6 +2,9 @@ import type { ConsoleSpec, MonitorSpec } from './layout';
 
 type V3 = [number, number, number];
 
+/** Cables never dip below this height (floor of the scene). */
+export const CABLE_FLOOR = -0.8;
+
 /** Approximate catenary: straight line between anchors plus a parabolic sag. */
 export function sagCable(a: V3, b: V3, sag: number, points = 8): V3[] {
   const out: V3[] = [];
@@ -9,7 +12,7 @@ export function sagCable(a: V3, b: V3, sag: number, points = 8): V3[] {
     const t = i / (points - 1);
     out.push([
       a[0] + (b[0] - a[0]) * t,
-      a[1] + (b[1] - a[1]) * t - sag * 4 * t * (1 - t),
+      Math.max(CABLE_FLOOR, a[1] + (b[1] - a[1]) * t - sag * 4 * t * (1 - t)),
       a[2] + (b[2] - a[2]) * t,
     ]);
   }

@@ -1,0 +1,88 @@
+import { useEffect, useRef, useState } from 'react';
+import { detectQuality } from '../../lib/quality';
+import { useActive } from '../../lib/useActive';
+import type { Locale } from '../../lib/shared';
+import { createIntro, type IntroHandle } from './createIntro';
+
+type Props = { locale: Locale; word: string; logoSrc: string };
+
+export default function Intro({ locale, word, logoSrc }: Props) {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const handleRef = useRef<IntroHandle | null>(null);
+  const [live, setLive] = useState(false);
+  const active = useActive(wrapRef);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    let cancelled = false;
+    let handle: IntroHandle | null = null;
+
+    const quality = detectQuality({
+      reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+      coarsePointer: window.matchMedia('(pointer: coarse)').matches,
+      width: window.innerWidth,
+      deviceMemory: (navigator as Navigator & { deviceMemory?: number }).deviceMemory,
+    });
+
+    createIntro(canvas, {
+      quality,
+      logoSrc,
+      word,
+      font: 'Sarpanch',
+      onReady: () => {
+        if (!cancelled) setLive(true);
+      },
+      onLost: () => {
+        if (!cancelled) setLive(false);
+      },
+    })
+      .then((h) => {
+        if (cancelled) {
+          h.dispose();
+          return;
+        }
+        handle = h;
+        handleRef.current = h;
+        h.setActive(true);
+      })
+      .catch(() => {
+        if (!cancelled) setLive(false);
+      });
+
+    return () => {
+      cancelled = true;
+      handleRef.current = null;
+      handle?.dispose();
+    };
+  }, [logoSrc, word]);
+
+  useEffect(() => {
+    handleRef.current?.setActive(active);
+  }, [active]);
+
+  return (
+    <div ref={wrapRef} data-locale={locale} style={{ position: 'relative', width: '100%', height: '100vh' }}>
+      <canvas
+        ref={canvasRef}
+        data-scene="intro"
+        aria-label={word}
+        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block' }}
+      />
+      <img
+        data-intro-poster
+        src={logoSrc}
+        alt={word}
+        style={{
+          position: 'absolute',
+          inset: 0,
+          margin: 'auto',
+          maxWidth: '60%',
+          maxHeight: '60%',
+          display: live ? 'none' : 'block',
+        }}
+      />
+    </div>
+  );
+}
