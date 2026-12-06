@@ -7,6 +7,7 @@ import ScrollExpansion from '../../components/about/ScrollExpansion';
 import ContactSection from '../../components/contact/ContactSection.astro';
 import { getDisciplines, getSite } from '../../lib/content';
 import type { Locale } from '../../lib/shared';
+import { t } from '../../i18n/ui';
 
 export function getStaticPaths() {
   return [
@@ -24,10 +25,17 @@ const sections = ['intro', 'about', 'disciplines', 'contacto'];
 <Base locale={locale} title="STV Motions">
   <Navbar locale={locale} />
   <main>
-    <h1>STV Motions</h1>
     {sections.map((id) => (
-      <section id={id} data-section={id} style={id === 'intro' ? 'min-height: 100vh;' : id === 'about' ? '' : 'min-height: 100vh; padding: 6rem 2rem;'}>
+      <section id={id} data-section={id} style={id === 'intro' ? 'min-height: 100vh; position: relative;' : id === 'about' ? '' : 'min-height: 100vh; padding: 6rem 2rem;'}>
         {id === 'intro' && <Intro client:only="react" locale={locale} word="MOTIONS" logoSrc="/brand/logotipo.png" />}
+        {id === 'intro' && (
+          <div class="intro-hook">
+            <h1 data-hook>
+              <span class="intro-hook__title">{t(locale, 'hook.title')}</span>{' '}
+              <span class="intro-hook__body">{t(locale, 'hook.body')}</span>
+            </h1>
+          </div>
+        )}
         {id === 'about' && <ScrollExpansion client:visible media={site.about.media} title={site.about.title} body={site.about.body} />}
         {id === 'contacto' && <ContactSection locale={locale} contact={site.contact} title={site.sectionTitles.contact} />}
         {id === 'disciplines' && <CrtSelector client:visible locale={locale} disciplines={disciplines} />}

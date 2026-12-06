@@ -5,7 +5,8 @@ export type UiKey =
   | 'selector.boot' | 'selector.hint'
   | 'contact.send' | 'contact.ok' | 'contact.error' | 'contact.mailto'
   | 'contact.name' | 'contact.email' | 'contact.message' | 'contact.invalid' | 'contact.sending'
-  | 'project.back';
+  | 'project.back'
+  | 'hook.title' | 'hook.body';
 
 const translations: Record<Locale, Record<UiKey, string>> = {
   es: {
@@ -25,7 +26,9 @@ const translations: Record<Locale, Record<UiKey, string>> = {
     'contact.message': 'Mensaje',
     'contact.invalid': 'Completa nombre, email válido y mensaje',
     'contact.sending': 'Enviando...',
-    'project.back': 'Volver'
+    'project.back': 'Volver',
+    'hook.title': 'Creativo multidisciplinario.',
+    'hook.body': 'Combino software y técnicas análogas para crear productos, servicios y experiencias únicas, a la medida y de calidad profesional.'
   },
   en: {
     'cta.contact': 'Contact me',
@@ -44,7 +47,9 @@ const translations: Record<Locale, Record<UiKey, string>> = {
     'contact.message': 'Message',
     'contact.invalid': 'Fill in name, a valid email and message',
     'contact.sending': 'Sending...',
-    'project.back': 'Back'
+    'project.back': 'Back',
+    'hook.title': 'Multidisciplinary creative.',
+    'hook.body': 'I combine software and analog techniques to create unique products, services and experiences — tailored and professional-grade.'
   }
 };
 

@@ -34,7 +34,8 @@ test('media grows from <=40% to >=95% of viewport, then text appears', async ({ 
 test('reduced motion: shown expanded, text visible, no animation needed', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/es/');
-  await page.locator(MEDIA).scrollIntoViewIfNeeded();
+  // The island may swap its DOM while hydrating; retry the scroll instead of failing on a detached node.
+  await expect(async () => { await page.locator(MEDIA).scrollIntoViewIfNeeded({ timeout: 2000 }); }).toPass();
   await expect.poll(() => widthRatio(page)).toBeGreaterThanOrEqual(0.95);
   await expect(page.locator(TEXT)).toHaveCSS('opacity', '1');
   const h = await page.locator(SECTION).evaluate((s) => (s as HTMLElement).offsetHeight / window.innerHeight);
@@ -66,7 +67,8 @@ test('sticky: media stays in viewport mid-scroll; no horizontal overflow at full
 test('reduced motion: video has no autoplay/loop and shows controls', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/es/');
-  await page.locator(MEDIA).scrollIntoViewIfNeeded();
+  // The island may swap its DOM while hydrating; retry the scroll instead of failing on a detached node.
+  await expect(async () => { await page.locator(MEDIA).scrollIntoViewIfNeeded({ timeout: 2000 }); }).toPass();
   const v = page.locator(`${MEDIA} video`);
   await expect(v).toHaveAttribute('controls', '');
   expect(await v.getAttribute('autoplay')).toBeNull();

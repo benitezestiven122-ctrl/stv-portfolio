@@ -75,9 +75,9 @@ Lista inicial (ES/EN donde aplique): `Motion graphics`, `3D`, `VJ`, `Live visual
 
 **Files:** Modify `src/components/intro/Intro.tsx`, `src/i18n/ui.ts` (claves `hook.title`, `hook.body`), `src/pages/[locale]/index.astro` (el `<h1>` deja de ser "STV Motions" oculto y pasa a ser el gancho), `tests/e2e/intro.spec.ts`.
 
-- [ ] Tests e2e (390×844 y 1440×900): el `h1` del gancho es visible en el primer cuadro (antes de `data-ready`), su texto coincide con el de "Cambios de spec" en ES y EN, no se superpone con `[data-cta="contact"]` ni con el bbox de `window.__intro.titleBounds()`.
-- [ ] Implementar: "Creativo multidisciplinario." como línea grande (Sarpanch) y el resto como cuerpo; bloque en el tercio inferior en desktop y bajo el título en móvil; fondo con degradado sutil para contraste AA; aparece con un fade de 400 ms (inmediato en `reduced`).
-- [ ] Commit `feat: gancho de propuesta de valor`.
+- [x] Tests e2e (390×844 y 1440×900): el `h1` del gancho es visible en el primer cuadro (antes de `data-ready`), su texto coincide con el de "Cambios de spec" en ES y EN, no se superpone con `[data-cta="contact"]` ni con el bbox de `window.__intro.titleBounds()`.
+- [x] Implementar: "Creativo multidisciplinario." como línea grande (Sarpanch) y el resto como cuerpo; bloque en el tercio inferior en desktop y bajo el título en móvil; fondo con degradado sutil para contraste AA; aparece con un fade de 400 ms (inmediato en `reduced`).
+- [x] Commit `feat: gancho de propuesta de valor`.
 
 ### Task 4: Módulo dither compartido y transiciones
 

@@ -45,7 +45,8 @@ test('tapping an option at 390x844 navigates', async ({ browser }) => {
   const page = await ctx.newPage();
   await open(page);
   await expect(page.locator(OPTION)).toHaveCount(4, { timeout: 6000 });
-  await page.locator(OPTION).nth(3).tap();
+  // Hovering an option re-renders the detail and shifts the list ~28px up; tap its upper part so the click still lands on the link.
+  await page.locator(OPTION).nth(3).tap({ position: { x: 20, y: 8 } });
   await page.waitForURL('**/es/desarrollo/');
   await ctx.close();
 });

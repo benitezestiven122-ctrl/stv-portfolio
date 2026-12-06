@@ -56,6 +56,8 @@ test('intro canvas gets ready within the load budget', async ({ page }) => {
 });
 
 test('intro canvas has pixel variance', async ({ page }) => {
+  // The element screenshot of a full-viewport WebGL canvas is slow under software GL (~25s with 3 workers).
+  test.setTimeout(60_000);
   await page.goto('/es/?introDebug');
   await expect(page.locator(CANVAS)).toHaveAttribute('data-ready', 'true', { timeout: READY_MS });
   await skipToEnd(page);
@@ -304,3 +306,68 @@ test('keyword interruption renders on the monitors (forced)', async ({ page }, i
   for (let i = 0; i < 3; i++) expect(Math.abs(peak[i] - target[i]), 'peak ' + peak.join(',')).toBeLessThanOrEqual(28);
 });
 });
+
+const HOOK = {
+  es: 'Creativo multidisciplinario. Combino software y técnicas análogas para crear productos, servicios y experiencias únicas, a la medida y de calidad profesional.',
+  en: 'Multidisciplinary creative. I combine software and analog techniques to create unique products, services and experiences — tailored and professional-grade.',
+} as const;
+
+const overlaps = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+for (const vp of VIEWPORTS) {
+  for (const loc of ['es', 'en'] as const) {
+    test.describe(`hook at ${vp.width}x${vp.height} (${loc})`, () => {
+      test.use({ viewport: { width: vp.width, height: vp.height } });
+
+      test(`h1 hook is visible on first paint, full text, clear of CTA and title (${vp.name}, ${loc})`, async ({ page }, info) => {
+        test.skip(info.project.name !== 'chromium', 'viewport is fixed per test; one project is enough');
+        test.setTimeout(60_000);
+        await page.goto(`/${loc}/?introDebug`, { waitUntil: 'domcontentloaded' });
+        const h1 = page.locator('h1');
+        await expect(h1).toHaveCount(1);
+        // First frame: the h1 is in the server HTML (no JS/canvas needed) and visible at domcontentloaded.
+        // (data-ready can already be true under load by the time goto resolves, so it is not asserted here.)
+        const html = await (await page.request.get(`/${loc}/`)).text();
+        expect(html).toContain('<h1');
+        expect(html).toContain(HOOK[loc].split('. ')[0]);
+        const visible = await page.evaluate(() =>
+          (document.querySelector('h1') as HTMLElement).checkVisibility({ checkOpacity: false, checkVisibilityCSS: true }),
+        );
+        expect(visible).toBe(true);
+        await expect(h1).toBeVisible();
+        await expect(h1).toHaveText(HOOK[loc]);
+
+        await expect(page.locator(CANVAS)).toHaveAttribute('data-ready', 'true', { timeout: READY_MS });
+        await skipToEnd(page);
+        const r = await page.evaluate(() => {
+          const rect = (el: Element | null) => {
+            if (!el) return null;
+            const b = el.getBoundingClientRect();
+            return { x: b.x, y: b.y, w: b.width, h: b.height };
+          };
+          const d = (window as unknown as { __intro: IntroDebug }).__intro;
+          const c = document.querySelector('canvas[data-scene="intro"]') as HTMLCanvasElement;
+          const cr = c.getBoundingClientRect();
+          const tb = d.titleBounds();
+          const off = (b: Box | null) => (b ? { x: b.x + cr.x, y: b.y + cr.y, w: b.w, h: b.h } : null);
+          return {
+            h1: rect(document.querySelector('h1')),
+            title: off(tb.title),
+            logo: off(tb.logo),
+            cta: rect(document.querySelector('[data-cta="contact"]')),
+          };
+        });
+        expect(r.h1).not.toBeNull();
+        expect(r.cta).not.toBeNull();
+        expect(r.title).not.toBeNull();
+        const h = r.h1!;
+        expect(h.x).toBeGreaterThanOrEqual(0);
+        expect(h.x + h.w).toBeLessThanOrEqual(vp.width);
+        expect(overlaps(h, r.cta!), 'hook vs CTA').toBe(false);
+        expect(overlaps(h, r.title!), 'hook vs MOTIONS title').toBe(false);
+        mkdirSync('test-results/screens', { recursive: true });
+        await page.screenshot({ path: `test-results/screens/hook-${vp.name}-${loc}.png` });
+      });
+    });
+  }
+}
