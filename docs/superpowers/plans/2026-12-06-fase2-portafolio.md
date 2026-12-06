@@ -89,8 +89,8 @@ Lista inicial (ES/EN donde aplique): `Motion graphics`, `3D`, `VJ`, `Live visual
 - `applyDitherEdge(fragmentSource: string, opts: { band: number }): string` — inyecta en un shader el fundido a dither en los bordes superior/inferior (`band` = fracción de alto, 0.18 por defecto).
 - `<DitherTransition />`: overlay fijo (canvas 2D a resolución de celda) que en `astro:before-preparation` cubre la pantalla con dither de 0→1 en 350 ms y en `astro:after-swap` lo disuelve 1→0 en 450 ms.
 
-- [ ] Tests: la matriz bayer8 tiene 64 umbrales únicos en [0,1); e2e: al ir de `/es/` a `/es/vj/` aparece el overlay y desaparece < 1 s; con `reducedMotion: 'reduce'` no aparece; con JS deshabilitado los links navegan normal; el overlay tiene `pointer-events: none`.
-- [ ] Commit `feat: transiciones dither`.
+- [x] Tests: la matriz bayer8 tiene 64 umbrales únicos en [0,1); e2e: al ir de `/es/` a `/es/vj/` aparece el overlay y desaparece < 1 s; con `reducedMotion: 'reduce'` no aparece; con JS deshabilitado los links navegan normal; el overlay tiene `pointer-events: none`.
+- [x] Commit `feat: transiciones dither`.
 
 ### Tasks 5-8: Componentes de disciplina (en paralelo)
 

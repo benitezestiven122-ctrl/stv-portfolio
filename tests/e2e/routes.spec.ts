@@ -33,7 +33,7 @@ test('detalle directo: sin intro, con CTA y sin errores de consola', async ({ pa
   await page.goto('/es/motion/proyecto-1/');
   await expect(page.locator('[data-project-detail]')).toBeVisible();
   await expect(page.locator('[data-cta="contact"]')).toBeVisible();
-  await expect(page.locator('canvas')).toHaveCount(0);
+  await expect(page.locator('canvas:not([data-dither-transition])')).toHaveCount(0);
   await expect(page.locator('[data-section="intro"]')).toHaveCount(0);
   expect(errors).toEqual([]);
 });

@@ -168,3 +168,8 @@ a:hover {
 @media (prefers-reduced-motion: reduce) {
   .intro-hook { animation: none; }
 }
+
+/* Dither transition overlay: invisible unless a navigation is in flight. */
+[data-dither-transition]:not([data-active='true']) {
+  visibility: hidden;
+}

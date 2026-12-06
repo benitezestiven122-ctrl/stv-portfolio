@@ -2,6 +2,7 @@
 import type { Locale } from '../lib/shared';
 import { altLocalePath } from '../i18n/ui';
 import { ClientRouter } from 'astro:transitions';
+import DitherTransition from '../components/shell/DitherTransition';
 import '../styles/global.css';
 
 interface Props {
@@ -47,5 +48,6 @@ const ogImage = new URL('/placeholders/og/og.png', site).href;
   </head>
   <body class="min-h-screen" style="background-color: var(--stv-coffee); color: var(--stv-sky);">
     <slot />
+    <DitherTransition client:only="react" transition:persist="dither-transition" />
   </body>
 </html>
