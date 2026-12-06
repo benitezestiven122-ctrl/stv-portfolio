@@ -126,9 +126,9 @@ Común a las 4:
 
 **Files:** Modify `astro.config.mjs` (`site: process.env.PUBLIC_SITE_URL ?? 'https://stv-motions.pages.dev'`), `public/robots.txt` → generar desde `src/pages/robots.txt.ts`, `.env.example`, `docs/DEPLOY.md`.
 
-- [ ] Test: el build con `PUBLIC_SITE_URL=https://ejemplo.dpdns.org` produce canonical, OG y `hreflang` con ese dominio y `robots.txt` con su sitemap.
-- [ ] `docs/DEPLOY.md`, sección "Dominio DigitalPlat": registrar dominio en dash.domain.digitalplat.org; en Cloudflare añadir el dominio (plan Free) y copiar sus 2 nameservers en DigitalPlat; en Pages > Custom domains añadir el dominio; poner `PUBLIC_SITE_URL` en las variables de Pages.
-- [ ] Commit `feat: dominio configurable`.
+- [x] Test: el build con `PUBLIC_SITE_URL=https://ejemplo.dpdns.org` produce canonical, OG y `hreflang` con ese dominio y `robots.txt` con su sitemap.
+- [x] `docs/DEPLOY.md`, sección "Dominio DigitalPlat": registrar dominio en dash.domain.digitalplat.org; en Cloudflare añadir el dominio (plan Free) y copiar sus 2 nameservers en DigitalPlat; en Pages > Custom domains añadir el dominio; poner `PUBLIC_SITE_URL` en las variables de Pages.
+- [x] Commit `feat: dominio configurable`.
 
 ### Task 12: Verificación final
 

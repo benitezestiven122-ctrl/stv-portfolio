@@ -24,7 +24,7 @@ npx wrangler pages deploy dist
 ```
 
 ## 5. Dominio / URL
-`site` en `astro.config.mjs` y `public/robots.txt` usan el placeholder `https://stv-motions.pages.dev`. Cambialo al dominio real antes del deploy final (afecta canonical, OG y hreflang).
+`site` en `astro.config.mjs` sale de la variable `PUBLIC_SITE_URL` (por defecto `https://stv-motions.pages.dev`). `robots.txt` se genera desde `src/pages/robots.txt.ts` y apunta al sitemap de ese dominio. Ver la seccion 7 para el dominio propio.
 
 ## 6. Sanity Studio
 Lo ejecuta el usuario (requiere su cuenta de Sanity):
@@ -36,3 +36,14 @@ npx sanity deploy
 1. Elige un nombre de hostname: el studio queda en `https://<nombre>.sanity.studio`.
 2. Pon esa URL en `PUBLIC_STUDIO_URL` (Cloudflare Pages y `.env` local) y vuelve a construir. El footer muestra el link "Editar / Edit".
 3. En manage.sanity.io > API > CORS origins añade el dominio final del sitio y `http://localhost:4321`.
+
+## 7. Dominio DigitalPlat
+Pasos manuales del usuario (presupuesto $0; no los ejecuta el codigo):
+1. Registra un dominio gratis en https://dash.domain.digitalplat.org (por ejemplo `tunombre.dpdns.org`).
+2. En Cloudflare: Add a site > escribe el dominio > plan Free. Cloudflare muestra 2 nameservers.
+3. En DigitalPlat, edita el dominio y reemplaza sus nameservers por esos 2 de Cloudflare. Espera a que Cloudflare marque la zona como Active.
+4. En Cloudflare Pages > tu proyecto > Custom domains > Set up a custom domain: añade el dominio (crea el CNAME automaticamente).
+5. En Pages > Settings > Environment variables (Production) pon `PUBLIC_SITE_URL=https://tunombre.dpdns.org` (sin barra final) y vuelve a desplegar.
+6. Añade ese dominio a los CORS origins de Sanity (seccion 6).
+
+Comprobar localmente: `PUBLIC_SITE_URL=https://ejemplo.dpdns.org npm run build` y revisar `dist/robots.txt`, `dist/sitemap-index.xml` y el `canonical` de `dist/es/index.html`.

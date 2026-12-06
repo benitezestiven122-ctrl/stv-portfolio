@@ -1,12 +1,13 @@
 // @ts-check
 import { defineConfig } from 'astro/config';
 import react from '@astrojs/react';
+import sitemap from '@astrojs/sitemap';
 import tailwindcss from '@tailwindcss/vite';
 
 // https://astro.build/config
-// Placeholder URL; change to the real domain (see docs/DEPLOY.md).
+// Dominio via PUBLIC_SITE_URL (ver docs/DEPLOY.md); por defecto el placeholder de Pages.
 export default defineConfig({
-  site: 'https://stv-motions.pages.dev',
+  site: process.env.PUBLIC_SITE_URL ?? 'https://stv-motions.pages.dev',
   i18n: {
     locales: ['es', 'en'],
     defaultLocale: 'es',
@@ -15,6 +16,6 @@ export default defineConfig({
     }
   },
   output: 'static',
-  integrations: [react()],
+  integrations: [react(), sitemap()],
   vite: { plugins: [tailwindcss()] },
 });

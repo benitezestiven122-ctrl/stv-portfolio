@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@astrojs/react": "latest",
+    "@astrojs/sitemap": "^3.7.7",
     "@types/three": "^0.173.0",
     "astro": "^7.4.13",
     "motion": "^14.14.0",
