@@ -23,6 +23,7 @@ for (const d of disciplineDefs) {
   }
 }
 expected['about/reel.webp'] = [1920, 1080];
+expected['ambient/motion.webp'] = [1920, 1080];
 expected['og/og.png'] = [1200, 630];
 
 describe('placeholders', () => {

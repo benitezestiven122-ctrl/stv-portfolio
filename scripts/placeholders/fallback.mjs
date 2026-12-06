@@ -132,6 +132,46 @@ for (const d of DISCIPLINES) {
     }
   }
 }
+// Ambient backgrounds per discipline (spec 5.5): retrofuturistic props, darkened 40 %.
+// Add one entry per discipline component (motion: monitor racks + cables).
+function motionAmbientSvg(w, h, rand) {
+  const parts = [];
+  const rackW = 230, gap = 70, top = 120, bottom = h - 60;
+  for (let x = 40; x < w; x += rackW + gap) {
+    parts.push(`<rect x="${x}" y="${top}" width="${rackW}" height="${bottom - top}" fill="#0b050d" stroke="#2a1a30" stroke-width="4"/>`);
+    for (let y = top + 20; y + 110 < bottom; y += 130) {
+      const lit = rand() > 0.35;
+      const c = ACCENTS[Math.floor(rand() * ACCENTS.length)];
+      parts.push(`<rect x="${x + 18}" y="${y}" width="${rackW - 36}" height="100" rx="14" fill="${lit ? c : '#120a16'}" fill-opacity="${lit ? 0.35 : 1}" stroke="${FG}" stroke-opacity="0.45" stroke-width="3"/>`);
+      if (lit) for (let k = 0; k < 4; k++) {
+        parts.push(`<rect x="${x + 32}" y="${y + 16 + k * 20}" width="${Math.round((rackW - 64) * (0.3 + rand() * 0.7))}" height="6" fill="${FG}" fill-opacity="0.6"/>`);
+      }
+      parts.push(`<circle cx="${x + rackW - 30}" cy="${y + 112}" r="4" fill="${rand() > 0.5 ? '#9c0d38' : FG}"/>`);
+    }
+  }
+  for (let i = 0; i < 9; i++) {
+    const x1 = Math.round(rand() * w), x2 = Math.round(rand() * w), sag = Math.round(h * (0.15 + rand() * 0.25));
+    parts.push(`<path d="M${x1} 0 C ${x1} ${sag}, ${x2} ${sag}, ${x2} ${top}" fill="none" stroke="${i % 3 ? '#2a1a30' : '#192bc2'}" stroke-width="${6 + Math.round(rand() * 8)}" stroke-linecap="round"/>`);
+  }
+  for (let i = 0; i < 7; i++) {
+    const x1 = Math.round(rand() * w), x2 = Math.round(rand() * w);
+    parts.push(`<path d="M${x1} ${bottom} Q ${(x1 + x2) / 2} ${h + 40}, ${x2} ${bottom}" fill="none" stroke="#2a1a30" stroke-width="10"/>`);
+  }
+  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">
+<defs><radialGradient id="v" cx="50%" cy="50%" r="70%"><stop offset="0.3" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.8"/></radialGradient>
+<pattern id="s" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="4" height="2" fill="#000" fill-opacity="0.35"/></pattern></defs>
+<rect width="${w}" height="${h}" fill="${BG}"/>${parts.join('')}
+<rect width="${w}" height="${h}" fill="url(#s)"/><rect width="${w}" height="${h}" fill="url(#v)"/></svg>`);
+}
+const AMBIENT = { motion: motionAmbientSvg };
+for (const [slug, svg] of Object.entries(AMBIENT)) {
+  const file = `ambient/${slug}.webp`;
+  const path = resolve(OUT, file);
+  mkdirSync(dirname(path), { recursive: true });
+  await sharp(svg(1920, 1080, rng(file))).modulate({ brightness: 0.6 }).webp({ quality: 50, effort: 4 }).toFile(path);
+  manifest.push({ file, width: 1920, height: 1080 });
+}
+
 await emit('about/reel.webp', 1920, 1080, 'REEL');
 await emit('og/og.png', 1200, 630, 'STV MOTIONS', 'png');
 

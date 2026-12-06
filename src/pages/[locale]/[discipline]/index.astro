@@ -2,8 +2,11 @@
 import Base from '../../../layouts/Base.astro';
 import Navbar from '../../../components/shell/Navbar.astro';
 import ProjectGrid from '../../../components/projects/ProjectGrid.astro';
+import EndlessCorridor from '@/components/disciplines/EndlessCorridor';
+import { toItems } from '@/components/disciplines/items';
 import { getDisciplines, getProjects } from '../../../lib/content';
 import type { Locale } from '../../../lib/shared';
+import type { Pattern } from '../../../lib/types';
 
 export async function getStaticPaths() {
   const locales: Locale[] = ['es', 'en'];
@@ -18,6 +21,15 @@ export async function getStaticPaths() {
 
 const { locale, discipline } = Astro.props;
 const projects = await getProjects(locale, discipline.slug);
+
+// Pattern switch: patterns listed here render their component (client:only) and keep
+// ProjectGrid in <noscript> + hidden [data-discipline-grid] (revealed on failure / no WebGL).
+// Others render ProjectGrid directly. Tasks 6-8: add the pattern here + one line below.
+const WITH_COMPONENT: Pattern[] = ['endless'];
+const hasComponent = WITH_COMPONENT.includes(discipline.pattern);
+const items = toItems(projects, locale, discipline.slug);
+const ambient = `/placeholders/ambient/${discipline.slug}.webp`;
+const common = { items, discipline: discipline.slug, ambient, label: discipline.name };
 ---
 
 <Base locale={locale} title={`${discipline.name} | STV Motions`}>
@@ -25,7 +37,17 @@ const projects = await getProjects(locale, discipline.slug);
   <main class="stv-discipline" data-pattern={discipline.pattern} data-discipline={discipline.slug}>
     <h1>{discipline.name}</h1>
     <p>{discipline.legend}</p>
-    <ProjectGrid locale={locale} discipline={discipline.slug} projects={projects} />
+    {hasComponent ? (
+      <>
+        <div class="stv-pattern">
+          {discipline.pattern === 'endless' && <EndlessCorridor client:only="react" {...common} />}
+        </div>
+        <noscript><ProjectGrid locale={locale} discipline={discipline.slug} projects={projects} /></noscript>
+        <div data-discipline-grid hidden><ProjectGrid locale={locale} discipline={discipline.slug} projects={projects} /></div>
+      </>
+    ) : (
+      <ProjectGrid locale={locale} discipline={discipline.slug} projects={projects} />
+    )}
   </main>
 </Base>
 
@@ -43,5 +65,8 @@ const projects = await getProjects(locale, discipline.slug);
     inset: 0;
     pointer-events: none;
     background: repeating-linear-gradient(to bottom, rgba(0, 0, 0, 0.12) 0 1px, transparent 1px 3px);
+  }
+  .stv-pattern {
+    margin: 1.5rem -1.5rem 0;
   }
 </style>
