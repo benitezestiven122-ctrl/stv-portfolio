@@ -67,9 +67,9 @@ Lista inicial (ES/EN donde aplique): `Motion graphics`, `3D`, `VJ`, `Live visual
 
 **Interfaces:** `keywordAtlas(words: string[], font: string): { texture: CanvasTexture; rects: [u0,v0,u1,v1][] }`; scheduler `nextInterruption(rng, t): { monitorIds: string[]; word: number; until: number }`.
 
-- [ ] Tests: el scheduler interrumpe 1-3 monitores cada 3-6 s, nunca el acuario ni un grupo span completo, cada interrupción dura 1.2-2 s; determinista con seed.
-- [ ] Canal `keyword` en el shader: glitch de entrada (desplazamiento horizontal + estática 150 ms), texto en Sarpanch `#78c0e0` con scanlines, glitch de salida. Locale actual elige el idioma de la palabra.
-- [ ] `reduced`: sin interrupciones. Commit `feat: keywords en monitores`.
+- [x] Tests: el scheduler interrumpe 1-3 monitores cada 3-6 s, nunca el acuario ni un grupo span completo, cada interrupción dura 1.2-2 s; determinista con seed.
+- [x] Canal `keyword` en el shader: glitch de entrada (desplazamiento horizontal + estática 150 ms), texto en Sarpanch `#78c0e0` con scanlines, glitch de salida. Locale actual elige el idioma de la palabra.
+- [x] `reduced`: sin interrupciones. Commit `feat: keywords en monitores`.
 
 ### Task 3: Gancho en HTML sobre la intro
 

@@ -39,7 +39,10 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import type { Quality } from '../../lib/shared';
+import type { Locale, Quality } from '../../lib/shared';
+import { KEYWORDS, keywordAtlas, keywordWords, nextInterruption } from '../../data/keywords';
+import type { KeywordCandidate } from '../../data/keywords';
+import { mulberry32 } from './station/rng';
 import { consoleParts } from './station/consoleParts';
 import { FLOOR, VIEW_EYE, generateStation, spanRect } from './station/station';
 import type { MonitorSpec, Station } from './station/station';
@@ -53,6 +56,8 @@ export type IntroOptions = {
   logoSrc: string;
   word: string;
   font: string;
+  /** Picks the language of the keywords shown on the monitors. Defaults to 'es'. */
+  locale?: Locale;
   onReady: () => void;
   onLost?: () => void;
   /** Whether the intro may animate from the start. Defaults to true. */
@@ -181,7 +186,14 @@ function buildCables(station: Station): Mesh | null {
 }
 
 /** Plane with per-instance channel and seed attributes, scaled per screen. */
-function screenMesh(specs: MonitorSpec[], material: ShaderMaterial, focus: [number, number, number]): InstancedMesh {
+type KwSlot = { attr: InstancedBufferAttribute; i: number };
+
+function screenMesh(
+  specs: MonitorSpec[],
+  material: ShaderMaterial,
+  focus: [number, number, number],
+  slots?: Map<string, KwSlot>,
+): InstancedMesh {
   const geo = new PlaneGeometry(1, 1);
   const channel = new Float32Array(specs.length);
   const seed = new Float32Array(specs.length);
@@ -191,6 +203,10 @@ function screenMesh(specs: MonitorSpec[], material: ShaderMaterial, focus: [numb
   });
   geo.setAttribute('aChannel', new InstancedBufferAttribute(channel, 1));
   geo.setAttribute('aSeed', new InstancedBufferAttribute(seed, 1));
+  // Keyword glitch per screen: word index (-1 none), start and end time.
+  const kw = new InstancedBufferAttribute(new Float32Array(specs.length * 3).fill(-1), 3);
+  geo.setAttribute('aKw', kw);
+  specs.forEach((m, i) => slots?.set(m.id, { attr: kw, i }));
   const mesh = new InstancedMesh(geo, material, specs.length);
   const dummy = new Object3D();
   specs.forEach((m, i) => {
@@ -280,6 +296,7 @@ export async function createIntro(canvas: HTMLCanvasElement, opts: IntroOptions)
   // Assigned during construction; a no-op until then so dispose() can reference it safely.
   let syncLoop: () => void = () => {};
   const crtMaterials: ShaderMaterial[] = [];
+  let kwTexture: Texture | null = null;
   let debugHook: object | null = null;
   // Resolves the debug 'done' promise; dispose() settles it so nothing waits forever.
   let settleDone: () => void = () => {};
@@ -303,6 +320,7 @@ export async function createIntro(canvas: HTMLCanvasElement, opts: IntroOptions)
     });
     letterFields.forEach((t) => t.dispose());
     logoTexture?.dispose();
+    kwTexture?.dispose();
     composer?.passes.forEach((p) => {
       if (p instanceof UnrealBloomPass) p.materialHighPassFilter?.dispose();
       (p as { dispose?: () => void }).dispose?.();
@@ -455,6 +473,13 @@ export async function createIntro(canvas: HTMLCanvasElement, opts: IntroOptions)
     const cables = buildCables(station);
     if (cables) scene.add(cables);
 
+    try { await document.fonts.load(`400 84px ${opts.font}`); } catch { /* font optional */ }
+    if (disposed) throw new Error('disposed');
+    // Keywords on the monitors: off under reduced motion.
+    const atlas = reduced ? null : keywordAtlas(keywordWords(opts.locale ?? 'es'), opts.font);
+    kwTexture = atlas?.texture ?? null;
+    const kwUniforms = atlas ? { texture: atlas.texture, rects: atlas.rects } : undefined;
+    const kwSlots = new Map<string, KwSlot>();
     // Screens: loose monitors share one material, each span group gets its own, aquarium its own.
     const loose = station.monitors.filter((m) => m.spanGroup === undefined);
     const groups = new Map<number, MonitorSpec[]>();
@@ -463,12 +488,12 @@ export async function createIntro(canvas: HTMLCanvasElement, opts: IntroOptions)
       groups.set(m.spanGroup, [...(groups.get(m.spanGroup) ?? []), m]);
     }
     if (loose.length) {
-      const mat = createCrtMaterial();
+      const mat = createCrtMaterial(kwUniforms);
       crtMaterials.push(mat);
-      scene.add(screenMesh(loose, mat, station.focus));
+      scene.add(screenMesh(loose, mat, station.focus, kwSlots));
     }
     groups.forEach((list) => {
-      const mat = createCrtMaterial();
+      const mat = createCrtMaterial(kwUniforms);
       const rect = spanRect(list);
       let sx = 0, sz = 0;
       for (const m of list) { sx += Math.sin(m.rotationY); sz += Math.cos(m.rotationY); }
@@ -477,9 +502,9 @@ export async function createIntro(canvas: HTMLCanvasElement, opts: IntroOptions)
       mat.uniforms.uSpanAxis.value.set(Math.cos(a), -Math.sin(a));
       mat.uniforms.uSpanUv.value = 1;
       crtMaterials.push(mat);
-      scene.add(screenMesh(list.map((m) => ({ ...m, channel: 'span' as const })), mat, station.focus));
+      scene.add(screenMesh(list.map((m) => ({ ...m, channel: 'span' as const })), mat, station.focus, kwSlots));
     });
-    const aqMat = createCrtMaterial();
+    const aqMat = createCrtMaterial(kwUniforms);
     aqMat.uniforms.uChannel.value = CHANNEL_ID.span;
     crtMaterials.push(aqMat);
     scene.add(screenMesh([{ ...aq, channel: 'span' }], aqMat, station.focus));
@@ -572,6 +597,22 @@ export async function createIntro(canvas: HTMLCanvasElement, opts: IntroOptions)
     let followX = 1;
     let followY = 1;
 
+    // Keyword interruptions: a few screens glitch and show a word every 3-6 s. Never under reduced motion.
+    const kwRng = mulberry32(31);
+    const kwPool: KeywordCandidate[] = station.monitors.map((m) => ({ id: m.id, group: m.spanGroup }));
+    let kwNext = reduced ? null : nextInterruption(kwRng, 0, kwPool, KEYWORDS.length);
+    const kwStep = () => {
+      if (!kwNext || uTime < kwNext.start) return;
+      const hit = kwNext;
+      for (const id of hit.monitorIds) {
+        const s = kwSlots.get(id);
+        if (!s) continue;
+        s.attr.setXYZ(s.i, hit.word, hit.start, hit.until);
+        s.attr.needsUpdate = true;
+      }
+      kwNext = nextInterruption(kwRng, hit.start, kwPool, KEYWORDS.length);
+    };
+
     const frame = (dt: number) => {
       clock += dt;
       if (!reduced) {
@@ -591,6 +632,7 @@ export async function createIntro(canvas: HTMLCanvasElement, opts: IntroOptions)
       camera.lookAt(look);
       camera.updateMatrixWorld();
       for (const m of crtMaterials) m.uniforms.uTime.value = uTime;
+      kwStep();
       gradeMaterial.uniforms.uTime.value = reduced ? 0 : uTime % 100;
       shine.value = -0.5 + ((uTime * 0.12) % 2.2);
       letters.forEach((l, i) => {

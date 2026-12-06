@@ -64,6 +64,7 @@ export default function Intro({ locale, word, logoSrc }: Props) {
       logoSrc,
       word,
       font: 'Sarpanch',
+      locale,
       onReady: () => {
         if (!cancelled) setLive(true);
       },
@@ -90,7 +91,7 @@ export default function Intro({ locale, word, logoSrc }: Props) {
       handleRef.current = null;
       handle?.dispose();
     };
-  }, [logoSrc, word]);
+  }, [logoSrc, word, locale]);
 
   useEffect(() => {
     handleRef.current?.setActive(active);
