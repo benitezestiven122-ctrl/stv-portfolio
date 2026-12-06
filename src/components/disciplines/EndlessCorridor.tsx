@@ -39,10 +39,12 @@ const css = `
 .corridor[data-quality="high"] .corridor-plane img{filter:url(#stv-crt-ab)}
 .corridor-plane .crt-name{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
   padding:1rem;text-align:center;font-size:1rem;letter-spacing:.08em;text-transform:uppercase}
-.corridor-plane .crt-fx{position:absolute;inset:0;pointer-events:none;border-radius:inherit;
+/* Explicit radius, not inherit: explicit inheritance forces Blink to restyle every
+   plane child on each per-frame inline-style write (≈5x style cost, <30 fps on low). */
+.corridor-plane .crt-fx{position:absolute;inset:0;pointer-events:none;border-radius:14px/10px;
   background:repeating-linear-gradient(to bottom,rgba(0,0,0,.32) 0 1px,transparent 1px 3px);
   box-shadow:inset 0 0 40px rgba(0,0,0,.75),inset 0 0 6px rgba(120,192,224,.35)}
-.corridor-plane .crt-fx::after{content:'';position:absolute;inset:0;border-radius:inherit;
+.corridor-plane .crt-fx::after{content:'';position:absolute;inset:0;border-radius:14px/10px;
   background:radial-gradient(ellipse at 50% 40%,rgba(255,255,255,.10),transparent 55%,rgba(0,0,0,.45) 100%)}
 .corridor-edge{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:40}
 .corridor-front{position:absolute;left:50%;top:50%;z-index:50;transform:translate(-50%,-50%);max-width:min(80vw,28rem);

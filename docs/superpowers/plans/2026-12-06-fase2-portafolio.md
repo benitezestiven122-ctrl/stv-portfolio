@@ -133,7 +133,7 @@ Común a las 4:
 ### Task 12: Verificación final
 
 - [x] `npm run build`, `npx astro check`, `npx vitest run`, `npx playwright test --reporter=line` en verde (salidas a `logs/`).
-- [ ] FPS con `?fps` en `low` (390×844, CPU throttling ×4): ≥ 30 en intro y en cada disciplina.
+- [x] FPS con `?fps` en `low` (390×844, CPU throttling ×4): ≥ 30 en intro y en cada disciplina.
 - [x] Capturas de las 4 disciplinas e intro (desktop y móvil) en `test-results/screens/`.
 - [ ] Dejar corriendo `npm run preview -- --host` e informar la URL de red. No hacer deploy.
 
