@@ -61,21 +61,23 @@ const FRAGMENT = (kwCount: number) => /* glsl */ `
     return chAquarium(uv, t);
   }
 
-  // #78c0e0 in linear space, divided by the final 1.25 output gain so the lit centre lands on it.
-  const vec3 C_KW = vec3(0.188, 0.527, 0.745) / 1.25;
+  // #78c0e0 in linear space: the screens render into a linear target and OutputPass encodes sRGB, so this
+  // lands on #78c0e0. The keyword layer is drawn after the vignette and flicker (not dimmed by them).
+  const vec3 C_KW = vec3(0.188, 0.527, 0.745);
 
   // Keyword: Sarpanch text in sky blue over a dark tube, with scanlines.
   vec3 kwText(vec2 uv) {
     vec4 r = uKwRects[int(vKw.x + 0.5)];
     float ta = max((r.z - r.x) * 8.0, 0.5);   // text aspect: atlas cells are 8:1
-    float tw = 0.78;
+    float tw = 0.84;
     float th = tw * vAspect / ta;
     if (th > 0.5) { th = 0.5; tw = th * ta / vAspect; }
     vec2 l = vec2((uv.x - 0.5) / tw + 0.5, (uv.y - 0.5) / th + 0.5);
     float m = 0.0;
     if (l.x > 0.0 && l.x < 1.0 && l.y > 0.0 && l.y < 1.0) m = texture2D(uKwTex, mix(r.xy, r.zw, l)).r;
     float sl = 0.7 + 0.3 * sin(uv.y * 260.0);
-    return C_PERSIAN * 0.5 + C_KW * m * sl;
+    m = clamp(m * 2.0, 0.0, 1.0);   // the atlas is minified a lot: saturate thin strokes
+    return mix(C_PERSIAN * 0.5, C_KW, m) * mix(1.0, sl, m);
   }
 
   void main() {
@@ -101,18 +103,19 @@ const FRAGMENT = (kwCount: number) => /* glsl */ `
     col.r = channel(id, cuv + vec2(ab, 0.0), t).r;
     col.g = channel(id, cuv, t).g;
     col.b = channel(id, cuv - vec2(ab, 0.0), t).b;
-    if (kwOn > 0.5) {
-      float snow = h21(floor(cuv * vec2(120.0, 90.0)) + floor(uTime * 60.0));
-      vec3 stat = mix(C_BELL, C_SKY * 1.6, snow);
-      col = mix(kwText(cuv), mix(col, stat, 0.85), edge);
-    }
     // Wrapped time for the scanline roll and flicker: both phases repeat every 2π, so no seam.
     float tw = mod(uTime, 6.2831853);
     col *= 0.82 + 0.18 * sin(cuv.y * 420.0 + tw * 6.0);
     vec2 v = cuv - 0.5;
     col *= 1.0 - smoothstep(0.25, 0.85, length(v * vec2(1.0, 1.15)));
     col *= 0.95 + 0.05 * sin(tw * 50.0 + vSeed * 10.0);
-    gl_FragColor = vec4(col * 1.25, 1.0);
+    col *= 1.25;
+    if (kwOn > 0.5) {
+      float snow = h21(floor(cuv * vec2(120.0, 90.0)) + floor(uTime * 60.0));
+      vec3 stat = mix(C_BELL, C_SKY * 1.6, snow) * 1.25;
+      col = mix(kwText(cuv), mix(col, stat, 0.85), edge);
+    }
+    gl_FragColor = vec4(col, 1.0);
   }
 `;
 

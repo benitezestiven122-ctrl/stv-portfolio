@@ -248,15 +248,59 @@ test('no ?fps: overlay chunk never requested', async ({ page }) => {
   await expect(page.locator('[data-fps-overlay]')).toHaveCount(0);
 });
 
-test('keyword interruption renders on the monitors (forced)', async ({ page }) => {
+test.describe('keyword', () => {
+test.use({ viewport: { width: 1440, height: 900 } });
+test('keyword interruption renders on the monitors (forced)', async ({ page }, info) => {
+  test.skip(info.project.name !== 'chromium', 'viewport is fixed; one project is enough');
+  test.setTimeout(60_000);
   await page.goto('/es/?introDebug');
   await expect(page.locator(CANVAS)).toHaveAttribute('data-ready', 'true', { timeout: READY_MS });
   await skipToEnd(page);
-  const n = await page.evaluate(() =>
-    (window as unknown as { __intro: { forceKeyword(w: number, c: number): number } }).__intro.forceKeyword(6, 8),
+  const r = await page.evaluate(() =>
+    (window as unknown as { __intro: { forceKeyword(w: number, c: number): { count: number; rects: { x: number; y: number; w: number; h: number }[] } } }).__intro.forceKeyword(6, 1),
   );
-  expect(n).toBeGreaterThan(0);
+  expect(r.count).toBeGreaterThan(0);
   await frames(page, 4);
+  // Brightest pixel inside the forced screens: scanline-modulated pixels are dimmer, the peak must be #78c0e0.
+  const peak = await page.evaluate(
+    (rects) =>
+      new Promise<number[]>((resolve) => {
+        requestAnimationFrame(() => {
+          const c = document.querySelector('canvas[data-scene="intro"]') as HTMLCanvasElement;
+          const o = document.createElement('canvas');
+          o.width = c.width;
+          o.height = c.height;
+          const g = o.getContext('2d')!;
+          g.drawImage(c, 0, 0);
+          const k = c.width / c.clientWidth;
+          let best = [0, 0, 0];
+          let bl = -1;
+          for (const q of rects) {
+            const d = g.getImageData(Math.max(0, Math.floor(q.x * k)), Math.max(0, Math.floor(q.y * k)), Math.max(1, Math.ceil(q.w * k)), Math.max(1, Math.ceil(q.h * k))).data;
+            for (let i = 0; i < d.length; i += 4) {
+              if (!(d[i + 2] >= d[i + 1] && d[i + 1] > d[i] + 40 && d[i + 2] > 120)) continue; // cool, sky-blue-ish pixels only
+              const l = 0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2];
+              if (l > bl) { bl = l; best = [d[i], d[i + 1], d[i + 2]]; }
+            }
+          }
+          resolve(best);
+        });
+      }),
+    r.rects,
+  );
+  // Cropped view of the forced screens, for eyeballing legibility.
+  const x0 = Math.min(...r.rects.map((q) => q.x)) - 100;
+  const y0 = Math.min(...r.rects.map((q) => q.y)) - 100;
+  const x1 = Math.max(...r.rects.map((q) => q.x + q.w)) + 100;
+  const y1 = Math.max(...r.rects.map((q) => q.y + q.h)) + 100;
+  const box = (await page.locator(CANVAS).boundingBox())!;
   mkdirSync('test-results/screens', { recursive: true });
-  await page.locator(CANVAS).screenshot({ path: 'test-results/screens/intro-keyword.png' });
+  await page.screenshot({
+    path: 'test-results/screens/intro-keyword.png',
+    clip: { x: box.x + Math.max(0, x0), y: box.y + Math.max(0, y0), width: Math.min(box.width, x1) - Math.max(0, x0), height: Math.min(box.height, y1) - Math.max(0, y0) },
+  });
+  info.annotations.push({ type: 'keyword-peak', description: peak.join(',') });
+  const target = [0x78, 0xc0, 0xe0];
+  for (let i = 0; i < 3; i++) expect(Math.abs(peak[i] - target[i]), 'peak ' + peak.join(',')).toBeLessThanOrEqual(28);
+});
 });

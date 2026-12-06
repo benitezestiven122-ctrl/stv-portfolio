@@ -473,7 +473,7 @@ export async function createIntro(canvas: HTMLCanvasElement, opts: IntroOptions)
     const cables = buildCables(station);
     if (cables) scene.add(cables);
 
-    try { await document.fonts.load(`400 84px ${opts.font}`); } catch { /* font optional */ }
+    try { await Promise.all([document.fonts.load(`400 84px ${opts.font}`), document.fonts.load(`600 84px ${opts.font}`)]); } catch { /* font optional */ }
     if (disposed) throw new Error('disposed');
     // Keywords on the monitors: off under reduced motion.
     const atlas = reduced ? null : keywordAtlas(keywordWords(opts.locale ?? 'es'), opts.font);
@@ -825,7 +825,24 @@ export async function createIntro(canvas: HTMLCanvasElement, opts: IntroOptions)
             s.attr.setXYZ(s.i, word, uTime - 1, uTime + 600);
             s.attr.needsUpdate = true;
           }
-          return ids.length;
+          // Projected CSS-px bbox of the central text zone of each screen (same pose as screenMesh), for pixel checks.
+          camera.updateMatrixWorld(true);
+          const pose = new Object3D();
+          const rects = station.monitors
+            .filter((m) => ids.includes(m.id))
+            .map((m) => {
+              poseMonitor(pose, m, station.focus);
+              pose.translateZ(caseDepth(m) / 2 + 0.02);
+              pose.scale.set(m.size[0], m.size[1], 1);
+              pose.updateMatrixWorld(true);
+              const pts = [[-0.3, -0.12], [0.3, -0.12], [0.3, 0.12], [-0.3, 0.12]].map(([a, b]) =>
+                toCss(pose.localToWorld(v.set(a, b, 0)).project(camera)),
+              );
+              const xs = pts.map((p) => p.x);
+              const ys = pts.map((p) => p.y);
+              return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+            });
+          return { count: ids.length, rects };
         },
       };
       (window as unknown as { __intro?: object }).__intro = debugHook;

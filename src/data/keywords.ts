@@ -44,7 +44,7 @@ export function keywordAtlas(words: string[], font: string): { texture: CanvasTe
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = '#fff';
     ctx.textBaseline = 'middle';
-    ctx.font = `400 ${FONT_PX}px ${font}, monospace`;
+    ctx.font = `600 ${FONT_PX}px ${font}, monospace`;
   }
   const n = Math.max(1, words.length);
   words.forEach((w, i) => {
