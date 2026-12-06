@@ -247,3 +247,16 @@ test('no ?fps: overlay chunk never requested', async ({ page }) => {
   expect(reqs.filter((u) => /fpsOverlay/i.test(u))).toEqual([]);
   await expect(page.locator('[data-fps-overlay]')).toHaveCount(0);
 });
+
+test('keyword interruption renders on the monitors (forced)', async ({ page }) => {
+  await page.goto('/es/?introDebug');
+  await expect(page.locator(CANVAS)).toHaveAttribute('data-ready', 'true', { timeout: READY_MS });
+  await skipToEnd(page);
+  const n = await page.evaluate(() =>
+    (window as unknown as { __intro: { forceKeyword(w: number, c: number): number } }).__intro.forceKeyword(6, 8),
+  );
+  expect(n).toBeGreaterThan(0);
+  await frames(page, 4);
+  mkdirSync('test-results/screens', { recursive: true });
+  await page.locator(CANVAS).screenshot({ path: 'test-results/screens/intro-keyword.png' });
+});

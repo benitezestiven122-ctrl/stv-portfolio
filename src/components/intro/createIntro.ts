@@ -816,6 +816,17 @@ export async function createIntro(canvas: HTMLCanvasElement, opts: IntroOptions)
             return inside >= 2 && length >= 40;
           }).length,
         follow: () => ({ x: smooth.x, y: smooth.y }),
+        /** Test hook: shows keyword `word` steadily on the first `count` loose screens (no scheduler, no glitch edges). */
+        forceKeyword(word: number, count = 4) {
+          const ids = station.monitors.filter((m) => m.spanGroup === undefined).slice(0, count).map((m) => m.id);
+          for (const id of ids) {
+            const s = kwSlots.get(id);
+            if (!s) continue;
+            s.attr.setXYZ(s.i, word, uTime - 1, uTime + 600);
+            s.attr.needsUpdate = true;
+          }
+          return ids.length;
+        },
       };
       (window as unknown as { __intro?: object }).__intro = debugHook;
     }

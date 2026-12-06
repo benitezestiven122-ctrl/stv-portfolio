@@ -61,6 +61,9 @@ const FRAGMENT = (kwCount: number) => /* glsl */ `
     return chAquarium(uv, t);
   }
 
+  // #78c0e0 in linear space, divided by the final 1.25 output gain so the lit centre lands on it.
+  const vec3 C_KW = vec3(0.188, 0.527, 0.745) / 1.25;
+
   // Keyword: Sarpanch text in sky blue over a dark tube, with scanlines.
   vec3 kwText(vec2 uv) {
     vec4 r = uKwRects[int(vKw.x + 0.5)];
@@ -72,7 +75,7 @@ const FRAGMENT = (kwCount: number) => /* glsl */ `
     float m = 0.0;
     if (l.x > 0.0 && l.x < 1.0 && l.y > 0.0 && l.y < 1.0) m = texture2D(uKwTex, mix(r.xy, r.zw, l)).r;
     float sl = 0.7 + 0.3 * sin(uv.y * 260.0);
-    return C_PERSIAN * 0.5 + C_ASCII * m * 1.15 * sl;
+    return C_PERSIAN * 0.5 + C_KW * m * sl;
   }
 
   void main() {
