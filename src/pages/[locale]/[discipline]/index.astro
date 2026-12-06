@@ -4,6 +4,7 @@ import Navbar from '../../../components/shell/Navbar.astro';
 import ProjectGrid from '../../../components/projects/ProjectGrid.astro';
 import EndlessCorridor from '@/components/disciplines/EndlessCorridor';
 import DitherHelix from '@/components/disciplines/DitherHelix';
+import HaloRing from '@/components/disciplines/HaloRing';
 import WorksWheel from '@/components/disciplines/WorksWheel';
 import { toItems } from '@/components/disciplines/items';
 import { getDisciplines, getProjects } from '../../../lib/content';
@@ -27,7 +28,7 @@ const projects = await getProjects(locale, discipline.slug);
 // Pattern switch: patterns listed here render their component (client:only) and keep
 // ProjectGrid in <noscript> + hidden [data-discipline-grid] (revealed on failure / no WebGL).
 // Others render ProjectGrid directly. Tasks 6-8: add the pattern here + one line below.
-const WITH_COMPONENT: Pattern[] = ['endless', 'helix', 'wheel'];
+const WITH_COMPONENT: Pattern[] = ['endless', 'helix', 'wheel', 'halo'];
 const hasComponent = WITH_COMPONENT.includes(discipline.pattern);
 const items = toItems(projects, locale, discipline.slug);
 const ambient = `/placeholders/ambient/${discipline.slug}.webp`;
@@ -45,6 +46,7 @@ const common = { items, discipline: discipline.slug, ambient, label: discipline.
           {discipline.pattern === 'endless' && <EndlessCorridor client:only="react" {...common} />}
           {discipline.pattern === 'helix' && <DitherHelix client:only="react" {...common} accent="#78c0e0" />}
           {discipline.pattern === 'wheel' && <WorksWheel client:only="react" {...common} />}
+          {discipline.pattern === 'halo' && <HaloRing client:only="react" {...common} accent="#78c0e0" />}
         </div>
         <noscript><ProjectGrid locale={locale} discipline={discipline.slug} projects={projects} /></noscript>
         <div data-discipline-grid hidden><ProjectGrid locale={locale} discipline={discipline.slug} projects={projects} /></div>

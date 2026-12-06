@@ -239,7 +239,37 @@ function ilustracionAmbientSvg(w, h, rand) {
 <rect width="${w}" height="${h}" fill="${BG}"/>${parts.join('')}
 <rect width="${w}" height="${h}" fill="url(#s)"/><rect width="${w}" height="${h}" fill="url(#v)"/></svg>`);
 }
-const AMBIENT = { motion: motionAmbientSvg, vj: vjAmbientSvg, ilustracion: ilustracionAmbientSvg };
+// desarrollo: retro CRT terminals with lines of code on desks, server towers behind.
+function desarrolloAmbientSvg(w, h, rand) {
+  const parts = [];
+  const floor = h - 150;
+  for (let x = 30; x < w; x += 170) {
+    const th = Math.round(h * (0.45 + rand() * 0.25)), tw = 130;
+    parts.push(`<rect x="${x}" y="${floor - th}" width="${tw}" height="${th}" fill="#0b050d" stroke="#2a1a30" stroke-width="4"/>`);
+    for (let y = floor - th + 18; y + 14 < floor; y += 26) {
+      parts.push(`<rect x="${x + 14}" y="${y}" width="${tw - 28}" height="14" fill="#120a16" stroke="#2a1a30" stroke-width="2"/>`);
+      if (rand() > 0.55) parts.push(`<circle cx="${x + tw - 24}" cy="${y + 7}" r="3" fill="${rand() > 0.3 ? FG : '#9c0d38'}"/>`);
+    }
+  }
+  parts.push(`<rect x="0" y="${floor}" width="${w}" height="${h - floor}" fill="#120a16"/>`);
+  for (let i = 0; i < 4; i++) {
+    const tw = 340, x = Math.round(90 + i * ((w - 180 - tw) / 3)), y = floor - 300 + Math.round(rand() * 40);
+    parts.push(`<rect x="${x}" y="${y}" width="${tw}" height="260" rx="26" fill="#2a1a30" stroke="#0b050d" stroke-width="6"/>`);
+    parts.push(`<rect x="${x + 28}" y="${y + 26}" width="${tw - 56}" height="190" rx="18" fill="#0b050d"/>`);
+    for (let k = 0; k < 8; k++) {
+      const indent = (k % 3) * 18;
+      parts.push(`<rect x="${x + 46 + indent}" y="${y + 44 + k * 21}" width="${Math.round((tw - 120 - indent) * (0.25 + rand() * 0.75))}" height="8" fill="${k === 0 ? '#449dd1' : FG}" fill-opacity="${0.35 + rand() * 0.4}"/>`);
+    }
+    parts.push(`<rect x="${x + tw / 2 - 60}" y="${y + 260}" width="120" height="${floor - y - 260 + 8}" fill="#2a1a30"/>`);
+    parts.push(`<rect x="${x - 10}" y="${floor + 14}" width="${tw + 20}" height="40" rx="8" fill="#2a1a30" stroke="#0b050d" stroke-width="4"/>`);
+  }
+  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">
+<defs><radialGradient id="v" cx="50%" cy="45%" r="75%"><stop offset="0.3" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.8"/></radialGradient>
+<pattern id="s" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="4" height="2" fill="#000" fill-opacity="0.35"/></pattern></defs>
+<rect width="${w}" height="${h}" fill="${BG}"/>${parts.join('')}
+<rect width="${w}" height="${h}" fill="url(#s)"/><rect width="${w}" height="${h}" fill="url(#v)"/></svg>`);
+}
+const AMBIENT = { motion: motionAmbientSvg, vj: vjAmbientSvg, ilustracion: ilustracionAmbientSvg, desarrollo: desarrolloAmbientSvg };
 for (const [slug, svg] of Object.entries(AMBIENT)) {
   const file = `ambient/${slug}.webp`;
   const path = resolve(OUT, file);

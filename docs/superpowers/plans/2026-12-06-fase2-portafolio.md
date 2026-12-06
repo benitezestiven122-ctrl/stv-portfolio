@@ -105,7 +105,7 @@ Común a las 4:
 - [x] **Task 5 — `motion` / EndlessCorridor** (líneas 1213-1502): las piezas del corredor son las portadas; filtro CRT sobre cada card (scanlines + curvatura leve + aberración); fondo: racks de monitores y cables. Commit `feat: disciplina motion con corredor`.
 - [x] **Task 6 — `vj` / DitherHelix** (líneas 1796-2982): `cell={DITHER_CELL}`, `accent="#78c0e0"`, sin `brand`; el título del frente usa Sarpanch; fondo: muro de pantallas. Commit `feat: disciplina vj con hélice dither`.
 - [x] **Task 7 — `ilustracion` / WorksWheel** (líneas 1-402): card con filtro de fósforo y grano; fondo: mesa de luz / escáner retro. Commit `feat: disciplina ilustración con rueda`.
-- [ ] **Task 8 — `desarrollo` / HaloRing** (líneas 407-1210): cards como ventanas de terminal (barra superior con 3 puntos y título en mono); fondo: terminales y servidores retro. Commit `feat: disciplina desarrollo con anillo`.
+- [x] **Task 8 — `desarrollo` / HaloRing** (líneas 407-1210): cards como ventanas de terminal (barra superior con 3 puntos y título en mono); fondo: terminales y servidores retro. Commit `feat: disciplina desarrollo con anillo`.
 
 ### Task 9: Galería morph en el detalle de proyecto
 
