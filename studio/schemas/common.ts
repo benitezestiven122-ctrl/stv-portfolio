@@ -1,12 +1,10 @@
 import { defineField } from 'sanity';
 
 export const DISCIPLINES = [
-  { title: 'Modelado 3D', value: '3d' },
-  { title: 'Ilustración', value: 'ilustracion' },
-  { title: 'Motion Graphics', value: 'motion' },
+  { title: 'Motion y audiovisual', value: 'motion' },
   { title: 'VJ', value: 'vj' },
-  { title: 'Diseño web', value: 'diseno-web' },
-  { title: 'Desarrollo web', value: 'desarrollo-web' }
+  { title: 'Ilustración', value: 'ilustracion' },
+  { title: 'Desarrollo', value: 'desarrollo' }
 ];
 
 export const localized = (name: string, title: string) =>

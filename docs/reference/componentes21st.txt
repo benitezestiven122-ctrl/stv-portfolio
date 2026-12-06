@@ -1,0 +1,3666 @@
+"use client";
+
+// A portfolio index built as a wheel you turn.
+//
+// At rest the work sits in a ring around a title, each card tangent to the
+// circle. The first notch of scroll blows the ring open into a vertical drum:
+// the card at the front lies flat and full size, the ones above and below
+// rotate away into hard perspective and run off the top and bottom of the
+// frame. Keep turning and the drum carries the next piece round to the front.
+//
+// The whole thing is one number - `turn` - read by a single rAF pass that writes
+// transforms straight to the DOM. 0 is the ring, 1 is the drum with item 0 at
+// the front, and every whole number after that is one more item turned past.
+import * as React from "react";
+
+import { cn } from "@/lib/utils";
+
+export interface WorksWheelItem {
+  /** Project name. Shown beside the front card and in the index. */
+  title: string;
+  /** Cover art. Any src an <img> takes. */
+  image: string;
+  /** Where the card links to. Omit for a wheel that only browses. */
+  href?: string;
+}
+
+export interface WorksWheelProps extends Omit<
+  React.ComponentPropsWithoutRef<"section">,
+  "children"
+> {
+  items: WorksWheelItem[];
+  /** Sits in the middle of the ring. @default undefined */
+  label?: string;
+  /** Label on the card's hover affordance. Omit to drop it. @default undefined */
+  action?: string;
+}
+
+/* Geometry. The card is measured against the stage; everything else is measured
+   against the card, so a narrow stage - where the card is capped by width, not
+   height - scales the whole wheel down with it instead of leaving a small card
+   swinging on a huge drum. The three that matter are tuned together: STEP
+   against DRUM sets how hard the neighbours rotate away, and DRUM against LENS
+   decides whether they land inside the frame or run off it. */
+const CARD_H = 0.38; // front card height, of the stage
+const CARD_MAX_W = 0.34; // ... but never wider than this much of the stage
+const CARD_RATIO = 1.45; // card width / height
+const STEP = 40; // degrees between cards on the drum
+const DRUM = 2.22; // drum radius, in card heights - and everything below likewise
+const LENS = 2.7; // perspective distance
+const RING_R = 1.14; // ring radius
+/* The drum alone hangs the work on a plumb line. It isn't one: the strip curves
+   away round an arc whose centre sits off to the LEFT, so the piece at the front
+   is at the arc's near point - dead centre - and its neighbours have already
+   swung back left as well as up and down. BOW is that arc's radius; nothing else
+   makes the difference between a stack of cards and a wheel seen side on. */
+const BOW = 1.82;
+const TITLE = 0.124; // ring label and front-card title
+const INDEX = 0.04; // the index down the right-hand side
+/** Items either side of the front still worth drawing. Past this a card is
+    edge-on, and further round it would stack up on the vanishing point. */
+const CULL = 1.6;
+
+/** How much of a wheel-notch or a dragged pixel counts as one item. */
+const WHEEL_UNITS = 900;
+const DRAG_UNITS = 420;
+/** Quiet time after the last wheel event before the wheel settles on an item. */
+const SETTLE = 140;
+/** Fraction of the remaining distance closed each frame. 1 = no smoothing. */
+const EASE = 0.12;
+
+const clamp = (v: number, lo: number, hi: number) =>
+  Math.min(hi, Math.max(lo, v));
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+
+type Stage = { w: number; h: number };
+
+const rad = (deg: number) => (deg * Math.PI) / 180;
+
+/** How far left the arc has carried something that has turned `drumDeg` off the
+    front. Zero at the front, so the piece being read stays centred. */
+const bowAt = (drumDeg: number, bow: number) =>
+  -bow * (1 - Math.cos(rad(drumDeg)));
+
+/** Both states in one chain: the ring terms fall away as `m` reaches the drum,
+    and the drum terms are still zero while the ring is up. The bow is applied
+    first, in the wheel's own plane, so it slides the card sideways rather than
+    turning with it - and perspective still shrinks it with distance. */
+function place(
+  ringDeg: number,
+  drumDeg: number,
+  ringR: number,
+  drumR: number,
+  bow: number,
+  m: number,
+) {
+  return (
+    `translateX(${m * bowAt(drumDeg, bow)}px)` +
+    ` rotateZ(${(1 - m) * ringDeg}deg) translateY(${-(1 - m) * ringR}px)` +
+    ` rotateX(${m * drumDeg}deg) translateZ(${m * drumR}px)`
+  );
+}
+
+export function WorksWheel({
+  items,
+  label = "Works '26",
+  action = "View",
+  className,
+  ...props
+}: WorksWheelProps) {
+  const stageRef = React.useRef<HTMLDivElement>(null);
+  const wheelRef = React.useRef<HTMLDivElement>(null);
+  const cardRefs = React.useRef<(HTMLElement | null)[]>([]);
+  const labelRef = React.useRef<HTMLDivElement>(null);
+  const titleRef = React.useRef<HTMLDivElement>(null);
+
+  // The wheel's position, and where it is heading. Only `active` is state -
+  // everything else is written to the DOM, so turning the wheel is not a render.
+  const turn = React.useRef(0);
+  const target = React.useRef(0);
+  const [active, setActive] = React.useState(0);
+  const [stage, setStage] = React.useState<Stage>({ w: 0, h: 0 });
+
+  const count = items.length;
+  const last = Math.max(count - 1, 0);
+
+  // Read after mount, not during render: the server has no matchMedia, and
+  // branching on it inline is a hydration mismatch. Reduced motion drops the
+  // easing, so the wheel lands where it is put instead of gliding there.
+  const [reduced, setReduced] = React.useState(false);
+  React.useEffect(() => {
+    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const read = () => setReduced(query.matches);
+    read();
+    query.addEventListener("change", read);
+    return () => query.removeEventListener("change", read);
+  }, []);
+
+  React.useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const read = () => setStage({ w: el.clientWidth, h: el.clientHeight });
+    read();
+    const ro = new ResizeObserver(read);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const metrics = React.useMemo(() => {
+    const { w, h } = stage;
+    const cardW = Math.min(h * CARD_H * CARD_RATIO, w * CARD_MAX_W);
+    const cardH = cardW / CARD_RATIO;
+    const drumR = cardH * DRUM;
+    const ringR = cardH * RING_R;
+    // Shrink the ring's cards until the circle reads as a closed loop rather
+    // than beads on a wire, however many pieces the wheel is given.
+    const ringScale = count
+      ? clamp((((2 * Math.PI * ringR) / count) * 0.82) / (cardW || 1), 0.16, 1)
+      : 1;
+    return {
+      cardW,
+      cardH,
+      ringR,
+      ringScale,
+      drumR,
+      bow: cardH * BOW,
+      depth: cardH * LENS,
+      title: cardH * TITLE,
+      index: cardH * INDEX,
+    };
+  }, [stage, count]);
+
+  // One pass per frame: ease toward the target, then write every transform.
+  React.useEffect(() => {
+    if (!stage.h) return;
+    let frame = 0;
+    const { ringR, ringScale, drumR, bow } = metrics;
+
+    const draw = () => {
+      frame = requestAnimationFrame(draw);
+      const gap = target.current - turn.current;
+      if (Math.abs(gap) < 0.0005) turn.current = target.current;
+      else turn.current += gap * (reduced ? 1 : EASE);
+
+      const t = turn.current;
+      const m = clamp(t, 0, 1);
+      const pos = Math.max(0, t - 1);
+
+      // The drum is pulled back so its front face lands on the picture plane.
+      // That set-back has to arrive with the drum, or the ring would sit at the
+      // far side of the perspective and render at half its size.
+      if (wheelRef.current) {
+        wheelRef.current.style.transform = `translateZ(${-m * drumR}px)`;
+      }
+
+      for (let i = 0; i < count; i++) {
+        const d = i - pos;
+        const drumDeg = d * STEP;
+        const card = cardRefs.current[i];
+        if (card) {
+          card.style.transform = place(
+            d * (360 / count),
+            drumDeg,
+            ringR,
+            drumR,
+            bow,
+            m,
+          );
+          // Culled by distance, not by angle: at a full turn the far side comes
+          // back round to face us, and everything past the neighbours lands on
+          // the vanishing point in a heap.
+          card.style.opacity = m > 0.5 && Math.abs(d) > CULL ? "0" : "1";
+          card.style.zIndex = String(Math.round(100 - Math.abs(d) * 2));
+        }
+        const face = card?.firstElementChild as HTMLElement | null;
+        if (face) face.style.transform = `scale(${lerp(ringScale, 1, m)})`;
+      }
+
+      if (labelRef.current) labelRef.current.style.opacity = String(1 - m);
+      if (titleRef.current) titleRef.current.style.opacity = String(m);
+      const near = clamp(Math.round(pos), 0, last);
+      setActive((prev) => (prev === near ? prev : near));
+    };
+
+    frame = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(frame);
+  }, [metrics, stage.h, count, last, reduced]);
+
+  const to = React.useCallback(
+    (next: number) => {
+      target.current = clamp(next, 0, last + 1);
+    },
+    [last],
+  );
+
+  // Native listener, because the wheel has to be cancellable - and it only
+  // cancels while it still has somewhere to go, so the page scrolls on at
+  // either end instead of trapping the reader.
+  React.useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const onWheel = (event: WheelEvent) => {
+      const next = target.current + event.deltaY / WHEEL_UNITS;
+      if (next > 0 && next < last + 1) event.preventDefault();
+      to(next);
+      // A wheel gesture arrives as a burst of events with no end of its own, so
+      // the rest position is whatever notch it happened to stop on. Left there
+      // the drum sits between two cards - nothing at the front, and the pair
+      // either side of the gap both turned half away. Settle onto an item.
+      window.clearTimeout(settling.current);
+      settling.current = window.setTimeout(
+        () => to(Math.round(target.current)),
+        SETTLE,
+      );
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      window.clearTimeout(settling.current);
+    };
+  }, [to, last]);
+
+  const drag = React.useRef<number | null>(null);
+  const settling = React.useRef(0);
+
+  return (
+    <section
+      aria-label={label}
+      className={cn(
+        "bg-background text-foreground relative h-full min-h-[24rem] w-full overflow-hidden select-none",
+        className,
+      )}
+      {...props}
+    >
+      <div
+        ref={stageRef}
+        tabIndex={0}
+        role="listbox"
+        aria-label={label}
+        aria-activedescendant={`works-wheel-${active}`}
+        className="focus-visible:outline-foreground absolute inset-0 cursor-grab touch-pan-x outline-none focus-visible:outline-2 focus-visible:-outline-offset-4 active:cursor-grabbing"
+        style={{ perspective: `${metrics.depth}px` }}
+        onPointerDown={(event) => {
+          drag.current = event.clientY;
+          event.currentTarget.setPointerCapture(event.pointerId);
+        }}
+        onPointerMove={(event) => {
+          if (drag.current === null) return;
+          to(target.current + (drag.current - event.clientY) / DRAG_UNITS);
+          drag.current = event.clientY;
+        }}
+        onPointerUp={() => {
+          // Land on an item rather than between two.
+          drag.current = null;
+          if (target.current > 1) to(Math.round(target.current));
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "ArrowDown") to(Math.round(target.current) + 1);
+          else if (event.key === "ArrowUp") to(Math.round(target.current) - 1);
+          else return;
+          event.preventDefault();
+        }}
+      >
+        <div
+          ref={wheelRef}
+          className="absolute top-1/2 left-1/2 [transform-style:preserve-3d]"
+        >
+          {items.map((item, i) => {
+            const Tag = (item.href ? "a" : "div") as "a";
+            return (
+              <React.Fragment key={item.title}>
+                <Tag
+                  id={`works-wheel-${i}`}
+                  role="option"
+                  aria-selected={i === active}
+                  href={item.href}
+                  ref={(node: HTMLElement | null) => {
+                    cardRefs.current[i] = node;
+                  }}
+                  className="group absolute [backface-visibility:hidden]"
+                  style={{
+                    width: metrics.cardW,
+                    height: metrics.cardH,
+                    marginLeft: -metrics.cardW / 2,
+                    marginTop: -metrics.cardH / 2,
+                  }}
+                >
+                  <span className="bg-muted shadow-foreground/12 relative block size-full overflow-hidden rounded-lg shadow-[0_18px_40px_-18px_var(--tw-shadow-color)]">
+                    <img
+                      src={item.image}
+                      alt={item.title}
+                      draggable={false}
+                      className="size-full object-cover"
+                    />
+                    {action && item.href ? (
+                      <span className="bg-background/80 text-foreground pointer-events-none absolute right-3 bottom-3 flex translate-y-1 items-center gap-1 rounded-full px-2.5 py-1 text-[0.7rem] opacity-0 backdrop-blur-sm transition group-hover:translate-y-0 group-hover:opacity-100">
+                        <svg
+                          viewBox="0 0 12 12"
+                          className="size-2.5"
+                          aria-hidden="true"
+                        >
+                          <path
+                            d="M3 9 9 3M4 3h5v5"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.4"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                        {action}
+                      </span>
+                    ) : null}
+                  </span>
+                </Tag>
+              </React.Fragment>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Ring title and front-card title trade places across the transition.
+          Type is sized off the measured stage, not vh, so the wheel keeps its
+          proportions inside a card as well as at full bleed. */}
+      <div
+        ref={labelRef}
+        className="pointer-events-none absolute inset-0 grid place-items-center tracking-tight"
+        style={{ fontSize: metrics.title }}
+      >
+        {label}
+      </div>
+      <div
+        ref={titleRef}
+        className="pointer-events-none absolute top-1/2 left-[8%] -translate-y-1/2 tracking-tight opacity-0"
+        style={{ fontSize: metrics.title }}
+      >
+        {items[active]?.title}
+      </div>
+
+      <ol
+        className="text-muted-foreground absolute top-[7.5%] right-[2.5%] text-right leading-[1.75]"
+        style={{ fontSize: metrics.index }}
+      >
+        {items.map((item, i) => (
+          <li key={item.title}>
+            <button
+              type="button"
+              onClick={() => to(i + 1)}
+              className={cn(
+                "focus-visible:outline-foreground cursor-pointer transition-colors outline-none focus-visible:outline-1",
+                i === active && "text-foreground font-medium",
+              )}
+            >
+              {item.title}
+            </button>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+export default WorksWheel;
+
+
+
+
+"use client"
+
+import * as React from "react"
+import * as THREE from "three"
+
+/**
+ * Halo Ring Hero
+ *
+ * A portfolio intro told as one camera move. A loading count rolls in while the
+ * work, as a ring of portrait cards, assembles card by card. When the ring
+ * closes, a sunset sky fades in behind it and the camera dives through the open
+ * top until you stand inside the ring, looking across it. The page then frames
+ * itself around the scene: a nav, a headline and stats that count up. The ring
+ * keeps turning; drag it to spin it.
+ *
+ * The same card objects persist from the first frame to the last, and one clock
+ * drives everything: camera, cards, sky, counter and page. The timeline is pure
+ * functions in the `timeline` region below, so it can be tested as shipped.
+ */
+
+const SITE = "https://kedhar-components.pages.dev/halo-ring-hero/"
+
+export type HaloRingStat = { value: number; decimals?: number; suffix?: string; label: string }
+export type HaloRingWord = { text: string; underline?: boolean }
+
+export type HaloRingHeroProps = {
+  /** Definite height of the hero. Defaults to the small viewport height. */
+  height?: string
+  /** Short wordmark shown big while loading, then in the nav. */
+  name?: string
+  /** Written in after the short name once it reaches the nav. */
+  nameSuffix?: string
+  /** Portrait (9:16) images for the ring. 16 to 32 work best. */
+  cards?: string[]
+  /** Background shown once the ring closes. */
+  sky?: string
+  /** Nav links. */
+  links?: { label: string; href: string }[]
+  /** Two lines of headline; words marked `underline` get an animated underline. */
+  headline?: HaloRingWord[][]
+  /** Three figures that count up at the end of the intro. */
+  stats?: HaloRingStat[]
+  /** Label above the loading count. */
+  loadingLabel?: string
+  className?: string
+}
+
+const DEFAULT_CARDS = Array.from({ length: 24 }, (_, i) => SITE + "card-" + String(i + 1).padStart(2, "0") + ".webp")
+
+const DEFAULT_HEADLINE: HaloRingWord[][] = [
+  [{ text: "I build interfaces for " }, { text: "founders", underline: true }, { text: ", components for " }, { text: "developers", underline: true }],
+  [{ text: "and free kits for " }, { text: "students", underline: true }, { text: ". Or just " }, { text: "say hello", underline: true }, { text: "." }],
+]
+
+const DEFAULT_STATS: HaloRingStat[] = [
+  { value: 296, suffix: "+", label: "Components" },
+  { value: 84.6, decimals: 1, suffix: "K", label: "Installs" },
+  { value: 12.4, decimals: 1, suffix: "K", label: "Followers" },
+]
+
+const DEFAULT_LINKS = [
+  { label: "Work", href: "#work" },
+  { label: "Components", href: "#components" },
+  { label: "Notes", href: "#notes" },
+]
+
+// #region timeline
+// Seconds from the moment the pictures are ready. Read off the reference at 60 fps.
+const T = {
+  markIn: [0, 0.65],
+  countRise: [0, 0.25],
+  count: [0.05, 0.8],
+  build: [0.1, 1.87],
+  pop: 0.3,
+  sky: [2.02, 2.45],
+  countOut: [2.15, 2.5],
+  dive: [2.0, 2.85],
+  shrink: [2.2, 2.95],
+  suffix: [3.1, 3.4],
+  frame: [3.15, 3.55],
+  links: [3.2, 3.45],
+  line1: [3.2, 3.55],
+  line2: [3.38, 3.73],
+  stats: [3.55, 4.6],
+  underline: [3.7, 4.2],
+  idle: 3.0,
+  end: 4.7,
+}
+
+const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x)
+const span = (t: number, ab: number[]) => clamp01((t - ab[0]) / (ab[1] - ab[0]))
+const lerp = (a: number, b: number, k: number) => a + (b - a) * k
+const easeOut3 = (x: number) => 1 - Math.pow(1 - x, 3)
+const easeInOut3 = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2)
+const easeOutBack = (x: number) => {
+  const c1 = 1.4
+  const c3 = c1 + 1
+  return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2)
+}
+
+/**
+ * When card k of n starts to pop in. Measured off the reference: the first
+ * quarter of the ring (front, then up the right side) lands fast, the back row
+ * fills at an even pace, and the last quarter closes the front-left quickly.
+ */
+const BUILD_KNOTS = [
+  [0, 0.1],
+  [0.4, 0.6],
+  [0.8, 1.5],
+  [1, 1.87 - 0.3],
+]
+function cardStart(k: number, n: number) {
+  const f = n <= 1 ? 0 : k / (n - 1)
+  for (let i = 1; i < BUILD_KNOTS.length; i++) {
+    const [f0, t0] = BUILD_KNOTS[i - 1]
+    const [f1, t1] = BUILD_KNOTS[i]
+    if (f <= f1) return lerp(t0, t1, (f - f0) / (f1 - f0))
+  }
+  return BUILD_KNOTS[BUILD_KNOTS.length - 1][1]
+}
+
+/** 0..1 appearance of card k at time t. */
+function cardShown(t: number, k: number, n: number) {
+  return clamp01((t - cardStart(k, n)) / T.pop)
+}
+
+/** Loading count, continuous 0..100. */
+function countAt(t: number) {
+  return 100 * easeOut3(span(t, T.count))
+}
+
+/**
+ * Odometer wheel position (0..10, 10 = the wrapped 0) for decimal place `place`
+ * of a continuous count. A wheel only turns while every wheel to its right is
+ * rolling over from 9 to 0, as on a mechanical counter.
+ */
+function odometer(c: number, place: number) {
+  const unit = Math.pow(10, place)
+  const whole = Math.floor(c / unit)
+  const carry = Math.max(0, (c % unit) - (unit - 1))
+  const v = (whole % 10) + carry
+  return c >= 100 && place === 2 ? 1 : v
+}
+
+/** Ring yaw (radians) driven by the clock alone. */
+// The ring turns one way only and its speed never drops to zero: it eases in
+// as the first cards land, drifts slowly while the ring builds, then speeds up
+// through the dive into the idle spin (one card slot every 0.9 s).
+const YAW_BUILD = 0.16
+const YAW_RAMP = [T.dive[0], T.idle + 0.45]
+function yawSpeed(t: number, slot: number) {
+  if (t <= T.build[0]) return 0
+  const start = easeOut3(clamp01((t - T.build[0]) / 0.5))
+  const k = easeInOut3(span(t, YAW_RAMP))
+  return start * lerp(YAW_BUILD, slot / 0.9, k)
+}
+function ringYaw(t: number, slot: number) {
+  // integrate the speed (Simpson's rule) up to the end of the ramp, then it is constant
+  const end = Math.min(t, YAW_RAMP[1])
+  let yaw = 0
+  if (end > T.build[0]) {
+    const steps = 48
+    const a = T.build[0]
+    const h = (end - a) / steps
+    let acc = yawSpeed(a, slot) + yawSpeed(end, slot)
+    for (let i = 1; i < steps; i++) acc += yawSpeed(a + i * h, slot) * (i % 2 ? 4 : 2)
+    yaw = (acc * h) / 3
+  }
+  if (t > YAW_RAMP[1]) yaw += (slot / 0.9) * (t - YAW_RAMP[1])
+  return yaw
+}
+
+type Cam = { px: number; py: number; pz: number; tx: number; ty: number; tz: number; vfov: number; roll: number }
+
+/**
+ * Camera at time t. `outside` and `inside` are the two framings (they depend on
+ * the stage's aspect). The dive drops the height slower than it closes the
+ * distance, so the camera clears the near wall and the front cards fall away
+ * below the frame instead of passing through it.
+ */
+function cameraAt(t: number, outside: Cam, inside: Cam): Cam {
+  // the pull-back runs on into the dive instead of settling first, so the
+  // camera never stops between the build and the dive
+  const pq = span(t, [T.build[0], T.dive[1]])
+  const pull = lerp(0.86, 1, pq * (2 - pq))
+  const s = easeInOut3(span(t, T.dive))
+  const drop = Math.pow(s, 1.6)
+  return {
+    px: lerp(outside.px * pull, inside.px, s),
+    py: lerp(outside.py * pull, inside.py, drop),
+    pz: lerp(outside.pz * pull, inside.pz, s),
+    tx: lerp(outside.tx, inside.tx, s),
+    ty: lerp(outside.ty, inside.ty, s),
+    tz: lerp(outside.tz, inside.tz, s),
+    // the lens only widens once the camera is past the wall; widening it while
+    // still outside would shrink the ring for a moment before it grows
+    vfov: lerp(outside.vfov, inside.vfov, easeInOut3(clamp01((s - 0.5) / 0.5))),
+    roll: lerp(outside.roll, inside.roll, s),
+  }
+}
+// #endregion
+
+// ---------------------------------------------------------------------------
+
+const CSS =
+  ".hrh-root{position:relative;width:100%;overflow:hidden;background:var(--color-background,#f6f4ef);color:var(--color-foreground,#111);container-type:size;isolation:isolate;--hrh-g:clamp(14px,2.2cqw,28px)}" +
+  ".hrh-root *{box-sizing:border-box}" +
+  ".hrh-scene{position:absolute;inset:0;z-index:0;overflow:hidden;touch-action:pan-y;cursor:default}" +
+  ".hrh-scene[data-live]{cursor:grab}.hrh-scene[data-drag]{cursor:grabbing}" +
+  ".hrh-sky{position:absolute;inset:-2%;background-size:cover;background-position:50% 42%;opacity:0}" +
+  ".hrh-cover{position:absolute;inset:0;background:var(--color-background,#f6f4ef)}" +
+  ".hrh-canvas{position:absolute;inset:0;width:100%;height:100%;display:block}" +
+  ".hrh-ui{position:absolute;inset:0;z-index:2;pointer-events:none}" +
+  ".hrh-ui a,.hrh-ui button{pointer-events:auto}" +
+  ".hrh-mark{position:absolute;left:var(--hrh-g);top:0;margin:0;font-family:ui-serif,'Iowan Old Style','Palatino Linotype',Georgia,serif;font-weight:400;letter-spacing:-.02em;line-height:1;white-space:nowrap;transform-origin:0 0}" +
+  ".hrh-mark span{display:inline-block;overflow:hidden;vertical-align:top;padding:.04em 0 .12em}" +
+  ".hrh-mark span i{display:inline-block;font-style:normal;will-change:transform}" +
+  ".hrh-count{position:absolute;right:var(--hrh-g);bottom:var(--hrh-g);text-align:right;font-family:ui-monospace,'SF Mono','Cascadia Mono',Menlo,Consolas,monospace;line-height:1}" +
+  ".hrh-count small{display:block;font-size:9px;letter-spacing:.18em;text-transform:uppercase;opacity:.5;margin-bottom:8px}" +
+  ".hrh-digits{display:inline-flex;align-items:flex-end;font-size:clamp(40px,6.2cqw,92px);letter-spacing:-.04em}" +
+  ".hrh-col{display:inline-block;height:1em;overflow:hidden;position:relative}" +
+  ".hrh-col b{display:block;font-weight:400;will-change:transform}" +
+  ".hrh-col b i{display:block;height:1em;font-style:normal}" +
+  ".hrh-pct{font-size:11px;margin-left:4px;opacity:.6;align-self:flex-end;padding-bottom:.2em}" +
+  ".hrh-nav{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;justify-content:flex-end;gap:clamp(10px,2cqw,22px);padding:0 var(--hrh-g);height:var(--hrh-nav);font-size:12px}" +
+  ".hrh-nav a,.hrh-nav button{color:inherit;text-decoration:none;opacity:.62;background:none;border:0;font:inherit;padding:6px 0;cursor:pointer}" +
+  ".hrh-nav [data-done]{transition:opacity .2s}" +
+  ".hrh-nav a:hover,.hrh-nav button:hover{opacity:1}" +
+  ".hrh-nav a:focus-visible,.hrh-nav button:focus-visible{outline:2px solid currentColor;outline-offset:3px;border-radius:2px;opacity:1}" +
+  ".hrh-links{display:flex;gap:clamp(10px,2cqw,22px);margin-right:auto;margin-left:calc(var(--hrh-markw,120px) + 18px)}" +
+  ".hrh-bar{position:absolute;left:0;right:0;bottom:0;height:var(--hrh-bar);display:flex;align-items:center;justify-content:space-between;gap:24px;padding:0 var(--hrh-g)}" +
+  ".hrh-head{margin:0;font-family:ui-serif,'Iowan Old Style','Palatino Linotype',Georgia,serif;font-weight:400;font-size:clamp(15px,1.75cqw,24px);line-height:1.22;letter-spacing:-.01em;min-width:0}" +
+  ".hrh-line{display:block;overflow:hidden;padding-bottom:.08em;white-space:nowrap}" +
+  ".hrh-line>span{display:block;will-change:transform}" +
+  ".hrh-u{background-image:linear-gradient(currentColor,currentColor);background-repeat:no-repeat;background-position:0 100%;background-size:0 1px;padding-bottom:1px}" +
+  ".hrh-u sup{font-size:.55em;margin-left:.1em;opacity:0;font-family:ui-monospace,Menlo,Consolas,monospace}" +
+  ".hrh-stats{display:flex;gap:clamp(16px,3cqw,44px);flex:none}" +
+  ".hrh-stat{text-align:right}" +
+  ".hrh-stat b{display:block;font-weight:400;font-family:ui-serif,'Iowan Old Style','Palatino Linotype',Georgia,serif;font-size:clamp(18px,2.1cqw,30px);letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1}" +
+  ".hrh-stat small{display:block;margin-top:6px;font-size:9px;letter-spacing:.16em;text-transform:uppercase;opacity:.55}" +
+  "@container (max-width:720px){.hrh-line{white-space:normal}.hrh-bar{flex-direction:column;align-items:flex-start;justify-content:center;gap:12px}.hrh-stats{width:100%;justify-content:space-between}.hrh-stat{text-align:left}.hrh-links{display:none}}" +
+  "@container (max-width:420px){.hrh-head{font-size:15px}}" +
+  ".hrh-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}"
+
+type Built = {
+  renderer: THREE.WebGLRenderer
+  scene: THREE.Scene
+  camera: THREE.PerspectiveCamera
+  ring: THREE.Group
+  cards: THREE.Mesh[]
+  mats: THREE.MeshBasicMaterial[]
+  dispose: () => void
+}
+
+/** A card bent onto the cylinder, centred on its own origin so it can pop and hinge in place. */
+function cardGeometry(R: number, w: number, h: number, seg: number) {
+  const pos: number[] = []
+  const uv: number[] = []
+  const idx: number[] = []
+  for (let j = 0; j <= 1; j++) {
+    for (let i = 0; i <= seg; i++) {
+      const u = i / seg - 0.5
+      const phi = (-u * w) / R
+      pos.push(R * Math.sin(phi), (j - 0.5) * h, R * Math.cos(phi) - R)
+      uv.push(u + 0.5, j)
+    }
+  }
+  for (let i = 0; i < seg; i++) {
+    const a = i
+    const b = i + 1
+    const c = i + seg + 1
+    const d = i + seg + 2
+    idx.push(a, c, b, b, c, d)
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3))
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2))
+  g.setIndex(idx)
+  return g
+}
+
+/** Draw a picture into a rounded 9:16 canvas (object-fit: cover). */
+function cardCanvas(img: HTMLImageElement | null) {
+  const W = 432
+  const H = 768
+  const c = document.createElement("canvas")
+  c.width = W
+  c.height = H
+  const x = c.getContext("2d")
+  if (!x) return c
+  const r = 30
+  x.beginPath()
+  x.moveTo(r, 0)
+  x.arcTo(W, 0, W, H, r)
+  x.arcTo(W, H, 0, H, r)
+  x.arcTo(0, H, 0, 0, r)
+  x.arcTo(0, 0, W, 0, r)
+  x.closePath()
+  x.clip()
+  x.fillStyle = "#1d1b1a"
+  x.fillRect(0, 0, W, H)
+  if (img && img.naturalWidth) {
+    const s = Math.max(W / img.naturalWidth, H / img.naturalHeight)
+    const dw = img.naturalWidth * s
+    const dh = img.naturalHeight * s
+    x.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh)
+  }
+  return c
+}
+
+function loadImage(src: string) {
+  return new Promise<HTMLImageElement | null>((resolve) => {
+    const im = new Image()
+    im.crossOrigin = "anonymous"
+    im.decoding = "async"
+    im.onload = () => resolve(im)
+    im.onerror = () => resolve(null)
+    im.src = src
+  })
+}
+
+const R = 1
+const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
+
+export function HaloRingHero({
+  height = "100svh",
+  name = "Kedhar",
+  nameSuffix = " Naidu",
+  cards = DEFAULT_CARDS,
+  sky = SITE + "sky.webp",
+  links = DEFAULT_LINKS,
+  headline = DEFAULT_HEADLINE,
+  stats = DEFAULT_STATS,
+  loadingLabel = "Loading work",
+  className,
+}: HaloRingHeroProps) {
+  const rootRef = React.useRef(null as HTMLDivElement | null)
+  const sceneRef = React.useRef(null as HTMLDivElement | null)
+  const canvasRef = React.useRef(null as HTMLCanvasElement | null)
+  const skyRef = React.useRef(null as HTMLDivElement | null)
+  const coverRef = React.useRef(null as HTMLDivElement | null)
+  const markRef = React.useRef(null as HTMLHeadingElement | null)
+  const countRef = React.useRef(null as HTMLDivElement | null)
+  const navRef = React.useRef(null as HTMLDivElement | null)
+  const barRef = React.useRef(null as HTMLDivElement | null)
+  const startRef = React.useRef(-1)
+  const [replays, setReplays] = React.useState(0)
+
+  const mark = name.split("")
+  const suffix = nameSuffix.split("")
+  const n = Math.max(3, cards.length)
+
+  React.useEffect(() => {
+    const root = rootRef.current
+    const sceneEl = sceneRef.current
+    const canvas = canvasRef.current
+    if (!root || !sceneEl || !canvas) return
+    const reduced = reducedMotion()
+
+    let built: Built | null = null
+    try {
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" })
+      renderer.setClearColor(0x000000, 0)
+      renderer.outputColorSpace = THREE.SRGBColorSpace
+      const scene = new THREE.Scene()
+      const camera = new THREE.PerspectiveCamera(30, 2, 0.02, 60)
+      const ring = new THREE.Group()
+      scene.add(ring)
+      const w = ((2 * Math.PI * R) / n) * 0.9
+      const h = (w * 16) / 9
+      const geo = cardGeometry(R, w, h, 18)
+      const meshes: THREE.Mesh[] = []
+      const mats: THREE.MeshBasicMaterial[] = []
+      for (let k = 0; k < n; k++) {
+        const mat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, transparent: true, opacity: 0, color: 0xffffff })
+        const m = new THREE.Mesh(geo, mat)
+        // build order runs around the ring from the front card
+        const theta = (k / n) * Math.PI * 2
+        m.position.set(R * Math.sin(theta), 0, R * Math.cos(theta))
+        m.rotation.y = theta
+        m.visible = false
+        ring.add(m)
+        meshes.push(m)
+        mats.push(mat)
+      }
+      built = {
+        renderer,
+        scene,
+        camera,
+        ring,
+        cards: meshes,
+        mats,
+        dispose: () => {
+          geo.dispose()
+          mats.forEach((m) => {
+            m.map?.dispose()
+            m.dispose()
+          })
+          renderer.dispose()
+        },
+      }
+    } catch {
+      built = null
+    }
+
+    // ---- layout ----
+    let W = 1
+    let H = 1
+    let navH = 56
+    let barH = 120
+    const measure = () => {
+      const r = root.getBoundingClientRect()
+      W = Math.max(1, r.width)
+      H = Math.max(1, r.height)
+      navH = Math.round(Math.min(64, Math.max(46, H * 0.07)))
+      const narrow = W <= 720
+      barH = Math.round(narrow ? Math.min(220, Math.max(160, H * 0.24)) : Math.min(170, Math.max(104, H * 0.178)))
+      root.style.setProperty("--hrh-nav", navH + "px")
+      root.style.setProperty("--hrh-bar", barH + "px")
+      if (built) {
+        built.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
+        built.renderer.setSize(W, H, false)
+        built.camera.aspect = W / H
+      }
+    }
+    measure()
+
+    // framings depend on aspect
+    const framings = () => {
+      const aspect = W / H
+      // outside: from above and in front, ring filling ~41% of the width on wide stages
+      const frac = aspect > 1.2 ? 0.5 : aspect > 0.8 ? 0.66 : 0.8
+      const vfovOut = 30
+      const tv = Math.tan(((vfovOut / 2) * Math.PI) / 180)
+      const halfW = (2 * R) / frac / 2
+      let D = halfW / (aspect * tv)
+      D = Math.max(D, (R * 1.35) / tv)
+      const el = (37 * Math.PI) / 180
+      const outside: Cam = { px: 0, py: D * Math.sin(el), pz: D * Math.cos(el), tx: aspect > 1.2 ? 0.1 : 0, ty: -0.04, tz: 0, vfov: vfovOut, roll: 0.13 }
+      // inside: near the ring's centre with a very wide lens. Every card is about
+      // equally far away, so the size falloff from the edges to the middle comes
+      // from the lens itself, as in the reference (far card ~4% of the width,
+      // edge cards ~70% of the panel height, bent and skewed).
+      const insetH = Math.max(1, H - navH - barH)
+      const insetAspect = W / insetH
+      const hfov = 128
+      const th = Math.tan(((hfov / 2) * Math.PI) / 180)
+      // cap the vertical field: on squarer and tall stages the horizontal field
+      // narrows instead, so the cards stay large rather than a thin strip
+      const tvIn = Math.min(th / Math.max(0.3, insetAspect), 0.85)
+      const vInFull = (2 * Math.atan(tvIn * (H / insetH)) * 180) / Math.PI
+      const inside: Cam = { px: 0, py: 0, pz: 0.12 * R, tx: 0, ty: 0, tz: -R, vfov: Math.min(160, vInFull), roll: 0 }
+      return { outside, inside }
+    }
+    let frame = framings()
+
+    // ---- load pictures, then start the clock ----
+    let alive = true
+    let ready = false
+    const skyImg = loadImage(sky)
+    const cardImgs = cards.map(loadImage)
+    const cap = new Promise<null>((r) => setTimeout(() => r(null), 5000))
+    Promise.race([Promise.all([skyImg, ...cardImgs]), cap]).then(async () => {
+      if (!alive) return
+      const s = await Promise.race([skyImg, Promise.resolve(null)])
+      if (s && skyRef.current) skyRef.current.style.backgroundImage = "url(" + JSON.stringify(s.src) + ")"
+      if (built) {
+        const maxAniso = built.renderer.capabilities.getMaxAnisotropy()
+        for (let k = 0; k < n; k++) {
+          const img = await Promise.race([cardImgs[k % cardImgs.length], Promise.resolve(null)])
+          const tex = new THREE.CanvasTexture(cardCanvas(img))
+          tex.colorSpace = THREE.SRGBColorSpace
+          tex.anisotropy = Math.min(8, maxAniso)
+          built.mats[k].map = tex
+          built.mats[k].needsUpdate = true
+        }
+      }
+      ready = true
+      startRef.current = performance.now()
+    })
+
+    // ---- drag to spin ----
+    let drag = 0
+    let vel = 0
+    let dragging = false
+    let lastX = 0
+    let lastT = 0
+    const onDown = (e: PointerEvent) => {
+      if (reduced || clock() < T.idle) return
+      dragging = true
+      lastX = e.clientX
+      lastT = performance.now()
+      vel = 0
+      sceneEl.setPointerCapture(e.pointerId)
+      sceneEl.setAttribute("data-drag", "")
+    }
+    const onMove = (e: PointerEvent) => {
+      if (!dragging) return
+      const now = performance.now()
+      const dx = e.clientX - lastX
+      const d = (dx / Math.max(320, W)) * 2.4
+      drag += d
+      vel = d / Math.max(8, now - lastT)
+      lastX = e.clientX
+      lastT = now
+    }
+    const onUp = (e: PointerEvent) => {
+      if (!dragging) return
+      dragging = false
+      sceneEl.removeAttribute("data-drag")
+      if (sceneEl.hasPointerCapture(e.pointerId)) sceneEl.releasePointerCapture(e.pointerId)
+    }
+    sceneEl.addEventListener("pointerdown", onDown)
+    sceneEl.addEventListener("pointermove", onMove)
+    sceneEl.addEventListener("pointerup", onUp)
+    sceneEl.addEventListener("pointercancel", onUp)
+
+    // ---- the one clock ----
+    const clock = () => {
+      if (!ready) return 0
+      if (reduced) return T.end + 2
+      return (performance.now() - startRef.current) / 1000
+    }
+
+    const markEl = markRef.current
+    const letters = markEl ? Array.from(markEl.querySelectorAll("[data-l]")) as HTMLElement[] : []
+    const extras = markEl ? Array.from(markEl.querySelectorAll("[data-x]")) as HTMLElement[] : []
+    const countEl = countRef.current
+    const cols = countEl ? Array.from(countEl.querySelectorAll("[data-c]")) as HTMLElement[] : []
+    const navEl = navRef.current
+    const navItems = navEl ? Array.from(navEl.querySelectorAll("[data-n]")) as HTMLElement[] : []
+    const barEl = barRef.current
+    const lines = barEl ? Array.from(barEl.querySelectorAll("[data-line]")) as HTMLElement[] : []
+    const unders = barEl ? Array.from(barEl.querySelectorAll("[data-u]")) as HTMLElement[] : []
+    const statEls = barEl ? Array.from(barEl.querySelectorAll("[data-s]")) as HTMLElement[] : []
+    const slot = (Math.PI * 2) / n
+
+    let raf = 0
+    let visible = true
+    let lastFrame = performance.now()
+    const draw = () => {
+      raf = 0
+      const now = performance.now()
+      const dt = Math.min(0.05, (now - lastFrame) / 1000)
+      lastFrame = now
+      const t = clock()
+
+      // wordmark: letters rise, then the mark shrinks into the nav and the suffix writes in
+      if (markEl) {
+        const big = Math.min(58, Math.max(30, W * 0.034))
+        const small = W < 480 ? 14 : 15
+        const k = easeInOut3(span(t, T.shrink))
+        const fs = lerp(big, small, k)
+        markEl.style.fontSize = fs.toFixed(2) + "px"
+        const topBig = Math.round(H * 0.045)
+        const topNav = (navH - small) / 2 - small * 0.06
+        markEl.style.top = lerp(topBig, topNav, k).toFixed(2) + "px"
+        letters.forEach((el, i) => {
+          const p = easeOut3(clamp01((t - T.markIn[0] - i * 0.09) / 0.4))
+          el.style.transform = "translateY(" + ((1 - p) * 110).toFixed(1) + "%)"
+        })
+        // the suffix writes in between the name and its full stop: each letter
+        // opens its own width (so the stop slides along) and rises into it
+        extras.forEach((el, i) => {
+          const p = easeOut3(clamp01((t - T.suffix[0] - i * 0.035) / 0.28))
+          el.style.transform = "translateY(" + ((1 - p) * 110).toFixed(1) + "%)"
+          const box = el.parentElement
+          if (box) box.style.maxWidth = p >= 1 ? "none" : (p * 1.1).toFixed(3) + "em"
+        })
+        root.style.setProperty("--hrh-markw", Math.round(markEl.offsetWidth) + "px")
+      }
+
+      // odometer: every column rolls continuously, the ones column fastest
+      if (countEl) {
+        const c = countAt(t)
+        const rise = easeOut3(span(t, T.countRise))
+        const out = span(t, T.countOut)
+        countEl.style.opacity = (rise * (1 - out)).toFixed(3)
+        countEl.style.transform = "translateY(" + ((1 - rise) * 40 + out * -12).toFixed(1) + "px)"
+        countEl.style.visibility = out >= 1 || t <= 0 ? "hidden" : "visible"
+        cols.forEach((el, i) => {
+          el.style.transform = "translateY(" + (-odometer(c, 2 - i) * (100 / 11)).toFixed(3) + "%)"
+        })
+      }
+
+      // sky and page cover
+      const skyK = easeOut3(span(t, T.sky))
+      if (skyRef.current) skyRef.current.style.opacity = skyK.toFixed(3)
+      if (coverRef.current) coverRef.current.style.opacity = (1 - skyK).toFixed(3)
+
+      // the page frames the scene
+      const fk = easeOut3(span(t, T.frame))
+      const side = Math.round(lerp(0, W <= 720 ? 8 : 12, fk))
+      sceneEl.style.clipPath =
+        "inset(" + lerp(0, navH, fk).toFixed(1) + "px " + side + "px " + lerp(0, barH, fk).toFixed(1) + "px " + side + "px round " + lerp(0, 14, fk).toFixed(1) + "px)"
+      if (t >= T.idle && !reduced) sceneEl.setAttribute("data-live", "")
+      else sceneEl.removeAttribute("data-live")
+
+      // once a link has landed the timeline lets go of it, so its hover and
+      // focus styles (and their transition) work again
+      navItems.forEach((el, i) => {
+        const p = easeOut3(clamp01((t - T.links[0] - i * 0.05) / 0.3))
+        if (p >= 1) {
+          el.style.opacity = ""
+          el.style.transform = ""
+          el.style.visibility = ""
+          el.setAttribute("data-done", "")
+          return
+        }
+        el.removeAttribute("data-done")
+        el.style.opacity = (p * 0.62).toFixed(3)
+        el.style.transform = "translateY(" + ((1 - p) * 8).toFixed(1) + "px)"
+        el.style.visibility = p > 0 ? "visible" : "hidden"
+      })
+      lines.forEach((el, i) => {
+        const p = easeOut3(span(t, i === 0 ? T.line1 : T.line2))
+        el.style.transform = "translateY(" + ((1 - p) * 105).toFixed(1) + "%)"
+      })
+      unders.forEach((el, i) => {
+        const p = easeInOut3(clamp01((t - T.underline[0] - i * 0.08) / 0.4))
+        el.style.backgroundSize = (p * 100).toFixed(1) + "% 1px"
+        const sup = el.firstElementChild as HTMLElement | null
+        if (sup) sup.style.opacity = (p * 0.6).toFixed(3)
+      })
+      statEls.forEach((el, i) => {
+        const st = stats[i]
+        if (!st) return
+        const p = easeOut3(span(t, T.stats))
+        const shown = span(t, [T.stats[0] - 0.12, T.stats[0] + 0.1])
+        const num = el.querySelector("b")
+        if (num) num.textContent = (st.value * p).toFixed(st.decimals || 0) + (st.suffix || "")
+        el.style.opacity = shown.toFixed(3)
+        el.style.transform = "translateY(" + ((1 - shown) * 8).toFixed(1) + "px)"
+      })
+
+      // 3D
+      if (built) {
+        const { renderer, scene, camera, ring, cards: meshes, mats } = built
+        if (!dragging) {
+          drag += vel * dt * 1000
+          vel *= Math.pow(0.0025, dt)
+        }
+        ring.rotation.y = ringYaw(reduced ? 0 : t, slot) + drag
+        const cam = cameraAt(t, frame.outside, frame.inside)
+        ring.rotation.z = cam.roll
+        camera.fov = cam.vfov
+        camera.position.set(cam.px, cam.py, cam.pz)
+        camera.lookAt(cam.tx, cam.ty, cam.tz)
+        // keep the band centred in the framed panel
+        const centre = lerp(H / 2, (navH + (H - barH)) / 2, fk)
+        camera.setViewOffset(W, H, 0, H / 2 - centre, W, H)
+        camera.updateProjectionMatrix()
+        for (let k = 0; k < meshes.length; k++) {
+          const p = cardShown(t, k, meshes.length)
+          const m = meshes[k]
+          m.visible = p > 0
+          if (!m.visible) continue
+          const s = lerp(0.55, 1, easeOutBack(p))
+          m.scale.set(s, s, s)
+          m.rotation.x = 0
+          m.rotation.z = (1 - easeOut3(p)) * -0.32
+          mats[k].opacity = Math.min(1, p * 3)
+          m.position.y = (1 - easeOut3(p)) * -0.08
+        }
+        renderer.render(scene, camera)
+      }
+
+      const moving = !reduced && (t < T.end + 1 || dragging || Math.abs(vel) > 1e-5 || t >= T.idle)
+      if (visible && (moving || !ready)) raf = requestAnimationFrame(draw)
+    }
+
+    const kick = () => {
+      if (!raf && visible) {
+        lastFrame = performance.now()
+        raf = requestAnimationFrame(draw)
+      }
+    }
+    kick()
+
+    const ro = new ResizeObserver(() => {
+      measure()
+      frame = framings()
+      if (!raf) draw()
+    })
+    ro.observe(root)
+    const io = new IntersectionObserver((es) => {
+      visible = es.some((e) => e.isIntersecting)
+      if (visible) kick()
+    })
+    io.observe(root)
+
+    return () => {
+      alive = false
+      if (raf) cancelAnimationFrame(raf)
+      ro.disconnect()
+      io.disconnect()
+      sceneEl.removeEventListener("pointerdown", onDown)
+      sceneEl.removeEventListener("pointermove", onMove)
+      sceneEl.removeEventListener("pointerup", onUp)
+      sceneEl.removeEventListener("pointercancel", onUp)
+      built?.dispose()
+    }
+    // cards and sky are read once per mount; replay remounts the effect
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [replays, n])
+
+  const digitStack = (key: string) => (
+    <span className="hrh-col" key={key}>
+      <b data-c="">
+        {Array.from({ length: 11 }, (_, i) => (
+          <i key={i}>{i % 10}</i>
+        ))}
+      </b>
+    </span>
+  )
+
+  return (
+    <div ref={rootRef} className={"hrh-root" + (className ? " " + className : "")} style={{ height }}>
+      <style>{CSS}</style>
+      <div ref={sceneRef} className="hrh-scene" aria-hidden="true">
+        <div ref={skyRef} className="hrh-sky" />
+        <div ref={coverRef} className="hrh-cover" />
+        <canvas ref={canvasRef} className="hrh-canvas" />
+      </div>
+
+      <div className="hrh-ui">
+        <h1 ref={markRef} className="hrh-mark" aria-label={name + nameSuffix}>
+          {mark.map((ch, i) => (
+            <span key={"m" + i} aria-hidden="true">
+              <i data-l="">{ch === " " ? " " : ch}</i>
+            </span>
+          ))}
+          {suffix.map((ch, i) => (
+            <span key={"x" + i} aria-hidden="true" data-xw="" style={{ maxWidth: 0 }}>
+              <i data-x="" style={{ transform: "translateY(110%)" }}>
+                {ch === " " ? " " : ch}
+              </i>
+            </span>
+          ))}
+          <span aria-hidden="true">
+            <i data-l="">.</i>
+          </span>
+        </h1>
+
+        <div ref={countRef} className="hrh-count" aria-hidden="true" style={{ opacity: 0 }}>
+          <small>{loadingLabel}</small>
+          <span className="hrh-digits">
+            {digitStack("h")}
+            {digitStack("t")}
+            {digitStack("o")}
+            <span className="hrh-pct">%</span>
+          </span>
+        </div>
+
+        <nav ref={navRef} className="hrh-nav" aria-label="Primary">
+          <div className="hrh-links">
+            {links.map((l) => (
+              <a key={l.label} href={l.href} data-n="" style={{ visibility: "hidden" }}>
+                {l.label}
+              </a>
+            ))}
+          </div>
+          <button type="button" data-n="" style={{ visibility: "hidden" }} onClick={() => setReplays((r) => r + 1)}>
+            Replay ↺
+          </button>
+        </nav>
+
+        <div ref={barRef} className="hrh-bar">
+          <p className="hrh-head">
+            {headline.map((line, li) => (
+              <span className="hrh-line" key={li}>
+                <span data-line="" style={{ transform: "translateY(105%)" }}>
+                  {line.map((wd, wi) =>
+                    wd.underline ? (
+                      <span className="hrh-u" data-u="" key={wi}>
+                        {wd.text}
+                        <sup>↗</sup>
+                      </span>
+                    ) : (
+                      <React.Fragment key={wi}>{wd.text}</React.Fragment>
+                    ),
+                  )}
+                </span>
+              </span>
+            ))}
+          </p>
+          <div className="hrh-stats">
+            {stats.map((s) => (
+              <div className="hrh-stat" data-s="" key={s.label} style={{ opacity: 0 }}>
+                <b>{"0" + (s.suffix || "")}</b>
+                <small>{s.label}</small>
+              </div>
+            ))}
+          </div>
+        </div>
+        <span className="hrh-sr">
+          {stats.map((s) => s.value.toFixed(s.decimals || 0) + (s.suffix || "") + " " + s.label).join(", ")}
+        </span>
+      </div>
+    </div>
+  )
+}
+
+export default HaloRingHero
+
+
+"use client";
+
+import { useEffect, useRef } from "react";
+import { gsap } from "gsap";
+
+const IMAGE_URLS = [
+  "https://cdn.21st.dev/assets/mirror/49/496b84975083e207d6b9adf6898f417d9e66250a5fa0b324db7d69c24081e665.webp",
+  "https://cdn.21st.dev/assets/mirror/56/565902d9502c3c50a98cd8dc1447754d865c370597acbf789e44e061abc98e02.webp",
+  "https://cdn.21st.dev/assets/mirror/37/37149990d5ddbf0ad349dcffff6917efb95d450ff176bc7b911420a8bbce968d.webp",
+  "https://cdn.21st.dev/assets/mirror/4f/4f0af24dd1f4e5f89e5b5ae1f10b711e837c279ebf1daea092a3376a4bfb4400.webp",
+  "https://cdn.21st.dev/assets/mirror/95/9579da7038028c3ef96b8cca6a887ddb406851f37caa13a85627ce72975f16f0.webp",
+  "https://cdn.21st.dev/assets/mirror/4b/4bd8b7ff2db5fb0d805712b372dcf2820752b709b377db8ac073f65abf7591f8.webp",
+  "https://cdn.21st.dev/assets/mirror/d0/d0c716fa9bb2a2cbf7dda8f41ffdcda0aa12a5c1db1951ed093935e51377bdb0.webp",
+  "https://cdn.21st.dev/assets/mirror/d1/d1c14c08413e7d35bc090bfe4ea560c88314c9899a10fb4a1791ce3a76d6a71e.webp",
+  "https://cdn.21st.dev/assets/mirror/94/9409bb00df0c1bbb30e4e782f33b06232f39f39c9a5c4cf3e830853316be6e77.webp",
+  "https://cdn.21st.dev/assets/mirror/bf/bf54bb945a1a7d3c154146a499bbb895b0c59d48e913c2377e380aa11ee5a5c2.webp",
+  "https://cdn.21st.dev/assets/mirror/1f/1f2db3e1105e8a09b30a319647a614bfc0a6858e56a54e6a156ff0eeeb0984a7.webp",
+  "https://cdn.21st.dev/assets/mirror/74/74388f29a6841a42a35929cea6e1acff8a748a69294ea03dfe78b61e74e2fa4c.webp",
+];
+
+const TOTAL = IMAGE_URLS.length;
+const Z_FAR = -2400;
+const Z_NEAR = 780;
+const RANGE = Z_NEAR - Z_FAR;
+const DURATION = 16;
+const FADE_IN = 0.06;
+const FADE_OUT = 0.04;
+
+const css = `
+.endless-root,
+.endless-root *,
+.endless-root *::before,
+.endless-root *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+.endless-root {
+  position: relative;
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background-color: #000000;
+  color: #ffffff;
+  font-family: inherit;
+  user-select: none;
+  pointer-events: none;
+}
+
+.endless-root .endless-scene {
+  position: absolute;
+  inset: 0;
+  -webkit-perspective: 1100px;
+  perspective: 1100px;
+  -webkit-perspective-origin: 50% 50%;
+  perspective-origin: 50% 50%;
+  -webkit-transform-style: preserve-3d;
+  transform-style: preserve-3d;
+}
+
+.endless-root .endless-world {
+  position: absolute;
+  inset: 0;
+  -webkit-transform: translate3d(0, 0, 0);
+  transform: translate3d(0, 0, 0);
+  -webkit-transform-style: preserve-3d;
+  transform-style: preserve-3d;
+}
+
+.endless-root .endless-plane {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  background-color: #000000;
+  -webkit-transform-style: preserve-3d;
+  transform-style: preserve-3d;
+  transform-origin: 50% 50%;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+  will-change: transform;
+}
+
+.endless-root .endless-plane img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  -webkit-transform: translateZ(0);
+  transform: translateZ(0);
+}
+
+.endless-root .endless-title {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 50;
+  transform: translate(-50%, -50%);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 0.625rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+@media (min-width: 768px) {
+  .endless-root .endless-title {
+    font-size: 1.375rem;
+  }
+}
+
+@media (min-width: 1200px) {
+  .endless-root .endless-title {
+    font-size: 1.875rem;
+  }
+}
+
+.endless-root .endless-footer {
+  position: absolute;
+  bottom: 2.5rem;
+  left: 50%;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  transform: translateX(-50%);
+  color: #707070;
+}
+
+@media (min-width: 768px) {
+  .endless-root .endless-footer {
+    bottom: 2rem;
+  }
+}
+
+.endless-root .endless-globe {
+  display: block;
+  flex-shrink: 0;
+}
+
+.endless-root .endless-caption {
+  color: #707070;
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  line-height: 1.3;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* iOS WebKit flattens nested 3D when an ancestor uses overflow: hidden. */
+@supports (-webkit-touch-callout: none) {
+  .endless-root {
+    overflow: visible;
+    -webkit-clip-path: inset(0);
+    clip-path: inset(0);
+  }
+}
+`;
+
+function opacityForProgress(progress: number) {
+  if (progress < FADE_IN) return Math.max(0, progress / FADE_IN);
+  if (progress > 1 - FADE_OUT) return Math.max(0, (1 - progress) / FADE_OUT);
+  return 1;
+}
+
+function getLayout() {
+  const width = window.innerWidth;
+  const planeW = width < 768 ? Math.min(width * 0.26, 200) : Math.min(width * 0.26, 440);
+  return {
+    planeW,
+    planeH: planeW * (4 / 3),
+    offsetX: width * 0.33,
+    angle: 24,
+  };
+}
+
+export default function Endless() {
+  const worldRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const world = worldRef.current;
+    if (!world) return;
+
+    const planes = Array.from(world.querySelectorAll<HTMLElement>(".endless-plane"));
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const tweens: gsap.core.Tween[] = [];
+
+    gsap.ticker.lagSmoothing(0);
+    gsap.set(world, { force3D: true });
+
+    const applyLayout = () => {
+      const { planeW, planeH, offsetX, angle } = getLayout();
+      planes.forEach((plane, index) => {
+        const isLeft = index % 2 === 0;
+        plane.style.width = `${planeW}px`;
+        plane.style.height = `${planeH}px`;
+        gsap.set(plane, {
+          xPercent: -50,
+          yPercent: -50,
+          x: isLeft ? -offsetX : offsetX,
+          y: 0,
+          rotationY: isLeft ? angle : -angle,
+          force3D: true,
+        });
+      });
+    };
+
+    applyLayout();
+
+    planes.forEach((plane, index) => {
+      const img = plane.querySelector("img") as HTMLImageElement;
+      const startProgress = index / TOTAL;
+
+      gsap.set(plane, { z: Z_FAR + startProgress * RANGE });
+      img.style.opacity = String(opacityForProgress(startProgress));
+      plane.style.zIndex = String(Math.round(startProgress * 1000));
+
+      if (reduceMotion) return;
+
+      const tween = gsap.fromTo(
+        plane,
+        { z: Z_FAR },
+        {
+          z: Z_NEAR,
+          duration: DURATION,
+          ease: "none",
+          repeat: -1,
+          immediateRender: false,
+          onUpdate() {
+            const progress = this.progress();
+            img.style.opacity = String(opacityForProgress(progress));
+            plane.style.zIndex = String(Math.round(progress * 1000));
+          },
+        },
+      );
+
+      tween.progress(startProgress);
+      tweens.push(tween);
+    });
+
+    window.addEventListener("resize", applyLayout);
+
+    return () => {
+      window.removeEventListener("resize", applyLayout);
+      tweens.forEach((tween) => tween.kill());
+      gsap.killTweensOf(planes);
+    };
+  }, []);
+
+  return (
+    <section className="endless-root" aria-label="Endless 3D image corridor">
+      <style>{css}</style>
+      <div className="endless-scene">
+        <div className="endless-world" ref={worldRef}>
+          {IMAGE_URLS.map((url) => (
+            <div className="endless-plane" key={url}>
+              <img src={url} alt="" loading="eager" decoding="async" />
+            </div>
+          ))}
+        </div>
+      </div>
+      <h1 className="endless-title">Endless</h1>
+      <div className="endless-footer">
+        <svg
+          className="endless-globe"
+          xmlns="http://www.w3.org/2000/svg"
+          fill="none"
+          viewBox="0 0 24 24"
+          height="24"
+          width="24"
+          aria-hidden="true"
+        >
+          <path
+            stroke="currentColor"
+            strokeWidth="1"
+            d="M23 12c0 -6.075 -4.925 -11 -11 -11m11 11c0 6.075 -4.925 11 -11 11m11 -11c0 2.21 -4.925 4 -11 4S1 14.21 1 12M12 1C5.925 1 1 5.925 1 12M12 1c2.761 0 5 4.925 5 11s-2.239 11 -5 11m0 -22C9.239 1 7 5.925 7 12s2.239 11 5 11M1 12c0 6.075 4.925 11 11 11"
+          />
+        </svg>
+        <p className="endless-caption">Ideas that move brands forward</p>
+      </div>
+    </section>
+  );
+}
+export { Endless as Component };
+
+
+"use client";
+
+import { useEffect, useRef } from "react";
+import { gsap } from "gsap";
+
+const IMAGE_URLS = [
+  "https://cdn.21st.dev/assets/mirror/49/496b84975083e207d6b9adf6898f417d9e66250a5fa0b324db7d69c24081e665.webp",
+  "https://cdn.21st.dev/assets/mirror/56/565902d9502c3c50a98cd8dc1447754d865c370597acbf789e44e061abc98e02.webp",
+  "https://cdn.21st.dev/assets/mirror/37/37149990d5ddbf0ad349dcffff6917efb95d450ff176bc7b911420a8bbce968d.webp",
+  "https://cdn.21st.dev/assets/mirror/4f/4f0af24dd1f4e5f89e5b5ae1f10b711e837c279ebf1daea092a3376a4bfb4400.webp",
+  "https://cdn.21st.dev/assets/mirror/95/9579da7038028c3ef96b8cca6a887ddb406851f37caa13a85627ce72975f16f0.webp",
+  "https://cdn.21st.dev/assets/mirror/4b/4bd8b7ff2db5fb0d805712b372dcf2820752b709b377db8ac073f65abf7591f8.webp",
+  "https://cdn.21st.dev/assets/mirror/d0/d0c716fa9bb2a2cbf7dda8f41ffdcda0aa12a5c1db1951ed093935e51377bdb0.webp",
+  "https://cdn.21st.dev/assets/mirror/d1/d1c14c08413e7d35bc090bfe4ea560c88314c9899a10fb4a1791ce3a76d6a71e.webp",
+  "https://cdn.21st.dev/assets/mirror/94/9409bb00df0c1bbb30e4e782f33b06232f39f39c9a5c4cf3e830853316be6e77.webp",
+  "https://cdn.21st.dev/assets/mirror/bf/bf54bb945a1a7d3c154146a499bbb895b0c59d48e913c2377e380aa11ee5a5c2.webp",
+  "https://cdn.21st.dev/assets/mirror/1f/1f2db3e1105e8a09b30a319647a614bfc0a6858e56a54e6a156ff0eeeb0984a7.webp",
+  "https://cdn.21st.dev/assets/mirror/74/74388f29a6841a42a35929cea6e1acff8a748a69294ea03dfe78b61e74e2fa4c.webp",
+];
+
+const TOTAL = IMAGE_URLS.length;
+const Z_FAR = -2400;
+const Z_NEAR = 780;
+const RANGE = Z_NEAR - Z_FAR;
+const DURATION = 16;
+const FADE_IN = 0.06;
+const FADE_OUT = 0.04;
+
+const css = `
+.endless-root,
+.endless-root *,
+.endless-root *::before,
+.endless-root *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+.endless-root {
+  position: relative;
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background-color: #000000;
+  color: #ffffff;
+  font-family: inherit;
+  user-select: none;
+  pointer-events: none;
+}
+
+.endless-root .endless-scene {
+  position: absolute;
+  inset: 0;
+  -webkit-perspective: 1100px;
+  perspective: 1100px;
+  -webkit-perspective-origin: 50% 50%;
+  perspective-origin: 50% 50%;
+  -webkit-transform-style: preserve-3d;
+  transform-style: preserve-3d;
+}
+
+.endless-root .endless-world {
+  position: absolute;
+  inset: 0;
+  -webkit-transform: translate3d(0, 0, 0);
+  transform: translate3d(0, 0, 0);
+  -webkit-transform-style: preserve-3d;
+  transform-style: preserve-3d;
+}
+
+.endless-root .endless-plane {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  background-color: #000000;
+  -webkit-transform-style: preserve-3d;
+  transform-style: preserve-3d;
+  transform-origin: 50% 50%;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+  will-change: transform;
+}
+
+.endless-root .endless-plane img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  -webkit-transform: translateZ(0);
+  transform: translateZ(0);
+}
+
+.endless-root .endless-title {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 50;
+  transform: translate(-50%, -50%);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 0.625rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+@media (min-width: 768px) {
+  .endless-root .endless-title {
+    font-size: 1.375rem;
+  }
+}
+
+@media (min-width: 1200px) {
+  .endless-root .endless-title {
+    font-size: 1.875rem;
+  }
+}
+
+.endless-root .endless-footer {
+  position: absolute;
+  bottom: 2.5rem;
+  left: 50%;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  transform: translateX(-50%);
+  color: #707070;
+}
+
+@media (min-width: 768px) {
+  .endless-root .endless-footer {
+    bottom: 2rem;
+  }
+}
+
+.endless-root .endless-globe {
+  display: block;
+  flex-shrink: 0;
+}
+
+.endless-root .endless-caption {
+  color: #707070;
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  line-height: 1.3;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* iOS WebKit flattens nested 3D when an ancestor uses overflow: hidden. */
+@supports (-webkit-touch-callout: none) {
+  .endless-root {
+    overflow: visible;
+    -webkit-clip-path: inset(0);
+    clip-path: inset(0);
+  }
+}
+`;
+
+function opacityForProgress(progress: number) {
+  if (progress < FADE_IN) return Math.max(0, progress / FADE_IN);
+  if (progress > 1 - FADE_OUT) return Math.max(0, (1 - progress) / FADE_OUT);
+  return 1;
+}
+
+function getLayout() {
+  const width = window.innerWidth;
+  const planeW = width < 768 ? Math.min(width * 0.26, 200) : Math.min(width * 0.26, 440);
+  return {
+    planeW,
+    planeH: planeW * (4 / 3),
+    offsetX: width * 0.33,
+    angle: 24,
+  };
+}
+
+export default function Endless() {
+  const worldRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const world = worldRef.current;
+    if (!world) return;
+
+    const planes = Array.from(world.querySelectorAll<HTMLElement>(".endless-plane"));
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const tweens: gsap.core.Tween[] = [];
+
+    gsap.ticker.lagSmoothing(0);
+    gsap.set(world, { force3D: true });
+
+    const applyLayout = () => {
+      const { planeW, planeH, offsetX, angle } = getLayout();
+      planes.forEach((plane, index) => {
+        const isLeft = index % 2 === 0;
+        plane.style.width = `${planeW}px`;
+        plane.style.height = `${planeH}px`;
+        gsap.set(plane, {
+          xPercent: -50,
+          yPercent: -50,
+          x: isLeft ? -offsetX : offsetX,
+          y: 0,
+          rotationY: isLeft ? angle : -angle,
+          force3D: true,
+        });
+      });
+    };
+
+    applyLayout();
+
+    planes.forEach((plane, index) => {
+      const img = plane.querySelector("img") as HTMLImageElement;
+      const startProgress = index / TOTAL;
+
+      gsap.set(plane, { z: Z_FAR + startProgress * RANGE });
+      img.style.opacity = String(opacityForProgress(startProgress));
+      plane.style.zIndex = String(Math.round(startProgress * 1000));
+
+      if (reduceMotion) return;
+
+      const tween = gsap.fromTo(
+        plane,
+        { z: Z_FAR },
+        {
+          z: Z_NEAR,
+          duration: DURATION,
+          ease: "none",
+          repeat: -1,
+          immediateRender: false,
+          onUpdate() {
+            const progress = this.progress();
+            img.style.opacity = String(opacityForProgress(progress));
+            plane.style.zIndex = String(Math.round(progress * 1000));
+          },
+        },
+      );
+
+      tween.progress(startProgress);
+      tweens.push(tween);
+    });
+
+    window.addEventListener("resize", applyLayout);
+
+    return () => {
+      window.removeEventListener("resize", applyLayout);
+      tweens.forEach((tween) => tween.kill());
+      gsap.killTweensOf(planes);
+    };
+  }, []);
+
+  return (
+    <section className="endless-root" aria-label="Endless 3D image corridor">
+      <style>{css}</style>
+      <div className="endless-scene">
+        <div className="endless-world" ref={worldRef}>
+          {IMAGE_URLS.map((url) => (
+            <div className="endless-plane" key={url}>
+              <img src={url} alt="" loading="eager" decoding="async" />
+            </div>
+          ))}
+        </div>
+      </div>
+      <h1 className="endless-title">Endless</h1>
+      <div className="endless-footer">
+        <svg
+          className="endless-globe"
+          xmlns="http://www.w3.org/2000/svg"
+          fill="none"
+          viewBox="0 0 24 24"
+          height="24"
+          width="24"
+          aria-hidden="true"
+        >
+          <path
+            stroke="currentColor"
+            strokeWidth="1"
+            d="M23 12c0 -6.075 -4.925 -11 -11 -11m11 11c0 6.075 -4.925 11 -11 11m11 -11c0 2.21 -4.925 4 -11 4S1 14.21 1 12M12 1C5.925 1 1 5.925 1 12M12 1c2.761 0 5 4.925 5 11s-2.239 11 -5 11m0 -22C9.239 1 7 5.925 7 12s2.239 11 5 11M1 12c0 6.075 4.925 11 11 11"
+          />
+        </svg>
+        <p className="endless-caption">Ideas that move brands forward</p>
+      </div>
+    </section>
+  );
+}
+export { Endless as Component };
+
+"use client";
+
+// A spiral column of work that breaks up into print grain as it travels away
+// from the viewer.
+//
+// No card is a flat rectangle. The vertex stage maps each one onto the surface
+// of the cylinder it orbits, so the outer edges retreat in depth while the
+// middle stays square to the camera, and the extremities trail behind the
+// centre while the column is turning.
+//
+// It is built as a pipeline rather than an overlay:
+//
+//   cards -> colour + channel data -> four axial blurs -> resolve -> screen
+//
+// One progression value drives every stage of it, taken as the larger of two
+// measurements: how close a pixel sits to the top or bottom border, and how far
+// back into the spiral it lies. The smear dominates the first half of that
+// progression and retreats as the grain claims the second, so the pair reads as
+// one continuous process instead of two treatments layered together.
+//
+// The grain itself is an ordered threshold matrix evaluated against a
+// three-point tone scale whose outer stops are both the page colour, sampled at
+// the centre of each cell so the cell fills evenly. With both ends of the scale
+// equal, the extremes of the range coincide and only a middle band departs
+// from the page - which is why the result prints as texture rather than as
+// flat posterisation.
+import * as React from "react";
+
+import { cn } from "@/lib/utils";
+
+export interface DitherHelixItem {
+  /** Cover art. Cross-origin sources must send CORS headers. */
+  image: string;
+  /** Shown while this card is at the front. */
+  title: string;
+}
+
+export interface DitherHelixCarouselProps extends Omit<
+  React.ComponentPropsWithoutRef<"section">,
+  "children"
+> {
+  items: DitherHelixItem[];
+  /** Wordmark in the top-left. Omit to drop it. @default undefined */
+  brand?: string;
+  /** The lit tone the grain resolves to. Defaults to the theme's foreground. @default undefined */
+  accent?: string;
+  /** Grain lattice pitch, measured in device pixels. Larger prints coarser. @default 7.5 */
+  cell?: number;
+  /** How much of the frame's height stays sharp before the dissolve starts, 0-1. @default 0.25 */
+  focusBand?: number;
+  /** Turn of the helix between one card and the next, in radians. @default 0.8 */
+  twist?: number;
+  /** Rise of the helix between one card and the next, in card heights. @default 0.79 */
+  rise?: number;
+  /** Card width / height. Art is cover-fitted into it, so match your own. @default 2 */
+  cardRatio?: number;
+  /** Play the arrival - cards materialize out of the grain. @default true */
+  entry?: boolean;
+  /** Extra classes on the root surface. @default undefined */
+  className?: string;
+}
+
+/* Spiral geometry, in world units. Vertical spacing is set below the card
+   height so consecutive cards overlap and the column resolves as one continuous
+   band instead of a stack of separate tiles. */
+const CARD_H = 1.6;
+const RADIUS = 3.8;
+const RADIUS_STEP = 0.055; // radius step per slot, or overlapping cards z-fight
+const CAMERA_Z = 10;
+const FOV = 48;
+const NEAR = 0.1;
+const FAR = 60;
+
+/* Navigation. Wheel and pointer both advance a destination value that the
+   column chases; once input has stayed quiet long enough to count as finished,
+   the destination is rounded to the nearest card. */
+const WHEEL = 0.0022;
+const DRAG = 0.007;
+const EASE = 0.075;
+const SNAP_IDLE = 300; // ms; must exceed the spacing of events within one gesture
+const SNAP_EASE = 0.055;
+const CLICK_SLOP = 6;
+
+/* Cards deform while the column rotates. The falloff runs vertically, so upper
+   and lower edges sweep around the axis while the waist stays put and the
+   surface curves away from the direction of travel. */
+const BEND = 2.7;
+const BEND_EASE = 0.12;
+const BEND_MAX = 0.07;
+
+/* Selective focus. Whichever card the cursor rests on clears, while the others
+   darken, soften and take on grain. The selection is only reassigned once
+   pointer velocity drops to deliberate speed; without that gate, dragging
+   quickly across the column would strobe the focus card by card. */
+const HOVER_IN = 0.095;
+const HOVER_OUT = 0.07;
+const HOVER_SETTLE = 8; // px/frame under which a movement counts as aiming
+const FOCUS_FALLOFF = 0.7; // slots over which the dimming ramps to full
+
+/* Introduction. Un-arrived cards are omitted rather than towardPage. A card that is
+   not yet present emits nothing, so the blur stages have no light from it to
+   drag across the frame. */
+const ENTRY_MS = 1050;
+const ENTRY_STAGGER_MS = 60;
+const ENTRY_SPIN = 9.4; // slots the helix glides in over
+const ENTRY_SPIN_MS = 2400;
+
+const CLICK_MS = 1300;
+
+const THEME_EVERY = 20;
+
+const clamp = (v: number, lo: number, hi: number) =>
+  Math.min(hi, Math.max(lo, v));
+const inOutCubic = (t: number) =>
+  t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+/* Ordered threshold matrix built by recursion, yielding an 8x8 pattern in
+   [0,1) with no lookup table. Shared by the card stage and the resolve stage so
+   a card materialises on precisely the grid it will later break up on. */
+const BAYER = /* glsl */ `
+float bayer2(vec2 a) { a = floor(a); return fract(a.x / 2.0 + a.y * a.y * 0.75); }
+#define bayer4(a) (bayer2(0.5 * (a)) * 0.25 + bayer2(a))
+#define bayer8(a) (bayer4(0.5 * (a)) * 0.25 + bayer2(a))
+`;
+
+const CARD_VERT = /* glsl */ `#version 300 es
+in vec2 aPos;                  // 0..1 across the card
+
+uniform float uIndex;
+uniform float uProgress;
+uniform float uCount;
+uniform float uAngleStep;
+uniform float uPitch;
+uniform float uVelocity;
+uniform vec2  uCard;           // width, height in world units
+uniform float uFocal;          // 1 / tan(fov / 2)
+uniform float uAspect;
+
+out vec2 vUv;
+out float vDepth;
+
+const float RADIUS = ${RADIUS.toFixed(3)};
+const float RADIUS_STEP = ${RADIUS_STEP.toFixed(4)};
+const float CAMERA_Z = ${CAMERA_Z.toFixed(1)};
+const float NEAR = ${NEAR.toFixed(2)};
+const float FAR = ${FAR.toFixed(1)};
+const float BEND = ${BEND.toFixed(2)};
+
+void main() {
+  vUv = vec2(aPos.x, 1.0 - aPos.y);
+  vec2 local = (aPos - 0.5) * uCard;
+
+  // Position within the cycle. The seam is never noticed because it falls in
+  // the fully dissolved region beyond the top and bottom borders.
+  // Referenced to the facing slot rather than to half the total. Half of an odd
+  // total lands between two positions, leaving nothing squared up to the camera.
+  float slot = mod(uIndex - uProgress, uCount) - floor(uCount * 0.5);
+  float baseAngle = slot * uAngleStep;
+  float baseY = slot * uPitch;
+
+  // Trailing deformation, with the falloff taken over the card's HEIGHT: upper
+  // and lower edges swing laterally about the axis while the waist holds, which
+  // curves the surface on its side. Because the angular offset varies down the
+  // height, each horizontal row is displaced as a unit and its width is
+  // untouched - a falloff taken over the width instead would elongate the card.
+  float ty = (aPos.y - 0.5) * 2.0;
+  baseAngle += uVelocity * BEND * ty * ty * uAngleStep * 0.5;
+
+  float r = RADIUS + slot * RADIUS_STEP;
+  float theta = baseAngle + local.x / r;   // distance across the card as rotation
+  vec3 p = vec3(sin(theta) * r, local.y + baseY, cos(theta) * r);
+
+  float vz = p.z - CAMERA_Z;
+  vDepth = -vz;
+  gl_Position = vec4(
+    p.x * uFocal / uAspect,
+    p.y * uFocal,
+    ((FAR + NEAR) * vz + 2.0 * FAR * NEAR) / (NEAR - FAR),
+    -vz
+  );
+}`;
+
+const CARD_FRAG = /* glsl */ `#version 300 es
+precision highp float;
+
+in vec2 vUv;
+in float vDepth;
+
+uniform sampler2D uMap;
+uniform vec2 uImageRatio;      // cover-fit, so nothing is stretched
+uniform vec3 uBackground;
+uniform float uHover;
+uniform float uDim;
+uniform float uEntry;          // 1 = absent, 0 = arrived
+uniform float uEntryScale;
+uniform float uEntryAspect;
+
+layout(location = 0) out vec4 outScene;   // rgb, a = nearness
+layout(location = 1) out vec4 outMeta;    // g = dim, b = hover, a = arrived
+
+const float FOG_NEAR = 8.0;
+const float FOG_FAR = 20.6;
+const float DIM_FADE = 0.67;
+const float ENTRY_SOFTNESS = 0.45;
+
+${BAYER}
+
+/* Materialisation: a circle expanding from the card's midpoint, its perimeter
+   fragmented cell by cell against the threshold matrix. This gates presence
+   rather than opacity - a given cell carries the image at full intensity or
+   carries nothing at all, which is what stops it looking like a simple fade.
+
+   Cell size is derived from gl_FragCoord in device pixels instead of from uv,
+   keeping the pattern physically identical on every card regardless of how far
+   back it sits. */
+bool notArrived(vec2 uv) {
+  if (uEntry <= 0.0) return false;
+  vec2 offset = (uv - 0.5) * vec2(uEntryAspect, 1.0);
+  float d = length(offset) / length(vec2(uEntryAspect, 1.0) * 0.5);
+  // Extended beyond unity by the feather width so the boundary has somewhere to
+  // finish; once progress completes, the most distant cell still sits a whole
+  // feather within the card.
+  float front = (1.0 - uEntry) * (1.0 + ENTRY_SOFTNESS);
+  return (front - d) / ENTRY_SOFTNESS <= bayer8(gl_FragCoord.xy / uEntryScale);
+}
+
+void main() {
+  // Rejected outright instead of mixed toward the page colour. A card that has
+  // not appeared is absent, not dim; mixing would deposit its luminance into the
+  // colour target for the blur stages to drag across the whole frame.
+  if (notArrived(vUv)) discard;
+
+  vec2 uv = (vUv - 0.5) * uImageRatio + 0.5;
+  vec3 color = texture(uMap, uv).rgb;
+
+  // Depth cueing. Contrast is reduced with distance so the far side of the
+  // spiral recedes into haze, rather than presenting as equally vivid cards that
+  // are simply drawn smaller. Selection exempts a card from it entirely.
+  float fog = smoothstep(FOG_NEAR, FOG_FAR, vDepth) * (1.0 - uHover);
+  color = mix(color, uBackground, fog);
+
+  // Attenuation for unselected cards, gamma-corrected so the parameter behaves
+  // perceptually - a linear half-mix registers as roughly a quarter as dark.
+  color = mix(color, uBackground, 1.0 - pow(1.0 - uDim * DIM_FADE, 2.2));
+
+  // The alpha channel transports proximity rather than transparency; the
+  // resolve stage reads it to choose a blur level per pixel. It is stored
+  // inverted so that cleared background, having no depth, registers as close and
+  // is left sharp.
+  outScene = vec4(color, 1.0 - fog);
+  outMeta = vec4(0.0, uDim, uHover, 1.0 - uEntry);
+}`;
+
+const QUAD_VERT = /* glsl */ `#version 300 es
+in vec2 aPos;
+out vec2 vUv;
+void main() {
+  vUv = aPos;
+  gl_Position = vec4(aPos * 2.0 - 1.0, 0.0, 1.0);
+}`;
+
+/* Single-axis blur, taken only along the vertical. A radially symmetric kernel
+   would suggest a lens out of focus; a stretched one suggests displacement. Each
+   stage also halves the target dimensions, so successive stages compound the
+   reach at no additional sampling cost. */
+const BLUR_FRAG = /* glsl */ `#version 300 es
+precision highp float;
+in vec2 vUv;
+uniform sampler2D uMap;
+uniform vec2 uTexel;
+uniform float uSpread;
+out vec4 fragColor;
+void main() {
+  vec2 stride = vec2(0.0, uTexel.y) * uSpread;
+  vec4 sum = vec4(0.0);
+  float total = 0.0;
+  for (int i = -8; i <= 8; i++) {
+    float fi = float(i);
+    float w = exp(-fi * fi / 18.0);
+    sum += texture(uMap, vUv + stride * fi) * w;
+    total += w;
+  }
+  fragColor = sum / total;
+}`;
+
+const COMPOSITE_FRAG = /* glsl */ `#version 300 es
+precision highp float;
+
+in vec2 vUv;
+
+uniform sampler2D uScene;
+uniform sampler2D uMeta;
+uniform sampler2D uBlur1;
+uniform sampler2D uBlur2;
+uniform sampler2D uBlur3;
+uniform sampler2D uBlur4;
+
+uniform vec2  uResolution;
+uniform vec3  uBackground;
+uniform vec3  uAccent;
+uniform float uFocusSize;
+uniform float uDitherScale;
+uniform float uEntryScale;
+
+out vec4 fragColor;
+
+const float EDGE_POWER = 1.65;
+const float BLUR_STRENGTH = 0.47;
+const float FADE_STRENGTH = 0.4;
+const float DITHER_AMOUNT = 0.77;
+const float DITHER_START = 0.64;
+const float DITHER_POWER = 1.25;
+const float LEVELS = 8.0;
+const float GAMMA = 1.8;
+const float MONO = 0.22;
+
+/* Sequencing between the two treatments. The smear governs the early portion of
+   the progression and yields ground as the grain assumes the later portion. The
+   two deliberately overlap around the smear's maximum, which is what makes the
+   transition continuous rather than one effect ending as another begins. */
+const float STAGING = 0.55;
+const float SMEAR_END = 0.55;
+const float GRAIN_BEGIN = 0.45;
+const float YIELD = 0.75;
+
+const float HOVER_BLUR = 0.13;
+const float HOVER_DITHER = 0.3;
+const float HOVER_CURVE = 1.9;
+const float HOVER_LEVELS = 8.0;
+const float HOVER_CUTOFF = 0.22;
+const float HOVER_GAMMA = 1.8;
+const float ENTRY_DITHER = 0.45;
+const float ENTRY_LEVELS = 4.0;
+const float ENTRY_GAMMA = 1.5;
+
+${BAYER}
+
+float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+
+/* Collapses the blur stages into a single colour at a fractional level.
+   Factored out so each grain pass can re-sample it on its own cell lattice
+   without recomputing the inter-stage weights. */
+vec3 blurStack(vec2 uv, float lvl) {
+  vec3 c = texture(uScene, uv).rgb;
+  c = mix(c, texture(uBlur1, uv).rgb, clamp(lvl - 0.0, 0.0, 1.0));
+  c = mix(c, texture(uBlur2, uv).rgb, clamp(lvl - 1.0, 0.0, 1.0));
+  c = mix(c, texture(uBlur3, uv).rgb, clamp(lvl - 2.0, 0.0, 1.0));
+  c = mix(c, texture(uBlur4, uv).rgb, clamp(lvl - 3.0, 0.0, 1.0));
+  return c;
+}
+
+/* Mixing toward the page before quantisation lets the pattern dissipate into
+   the background instead of terminating against it in visible steps. */
+vec3 towardPage(vec3 c, float fade) { return mix(c, uBackground, fade); }
+
+/* Quantises the sample position to the pattern lattice. Reading from the
+   centre of each cell holds both colour and threshold constant across it, so the
+   cell fills uniformly. Omit this and every cell retains full-resolution detail
+   underneath a dot pattern, which registers as noise deposited on the image
+   rather than the image being reproduced through a screen. */
+vec2 latticeUv(float cell) {
+  return (floor(gl_FragCoord.xy / cell) + 0.5) * cell / uResolution;
+}
+
+/* A three-point tone scale. The accent occupies a discrete position at the
+   centre of the range instead of being mixed across it, which is what makes a
+   single hue register as a deliberate choice rather than a wash over the whole
+   frame. Both outer stops hold the page colour, so the extremes of the range
+   coincide and only the middle band departs from it. */
+vec3 toneScale(float t) {
+  return t < 0.5
+    ? mix(uBackground, uAccent, t * 2.0)
+    : mix(uAccent, uBackground, (t - 0.5) * 2.0);
+}
+
+/* Reduces luminance to a small number of levels, breaks up the transitions
+   against the threshold, and looks the result up on the tone scale. The blend
+   factor retains a proportion of the source's own colour by quantising each
+   channel independently on the same levels. */
+vec3 quantise(vec3 c, float threshold, float levels, float gamma) {
+  float steps = max(levels - 1.0, 1.0);
+  vec3 toned = toneScale(floor(pow(clamp(luma(c), 0.0, 1.0), gamma) * steps + threshold) / steps);
+  vec3 quantized = floor(c * steps + threshold) / steps;
+  return mix(quantized, toned, MONO);
+}
+
+void main() {
+  // Zero across the middle band, rising to one at the upper and lower borders.
+  float d = abs(vUv.y - 0.5) * 2.0;
+  float edge = pow(smoothstep(uFocusSize, 1.0, d), EDGE_POWER);
+
+  vec4 scene = texture(uScene, vUv);
+  vec4 meta = texture(uMeta, vUv);
+  float dim = meta.g;
+  float entry = 1.0 - meta.a;
+
+  // Exempts the selected card from the border treatment. That treatment keys
+  // solely off where a pixel sits, and absent the exemption a card the viewer
+  // had just cleared would still smear for no reason but its position.
+  float keep = 1.0 - meta.b;
+
+  // A pixel can recede for either of two reasons - depth into the spiral, or
+  // proximity to the upper and lower borders. The greater of the two becomes the
+  // controlling progression that every later stage is sequenced against.
+  float distance = 1.0 - scene.a;
+  float dissolve = max(edge, distance);
+
+  float grainFree = pow(smoothstep(DITHER_START, 1.0, max(d, distance)), DITHER_POWER);
+  float grainStaged = pow(smoothstep(GRAIN_BEGIN, 1.0, dissolve), DITHER_POWER);
+  float smearStaged = smoothstep(0.0, SMEAR_END, dissolve) * (1.0 - grainStaged * YIELD);
+
+  float blurDrive = mix(dissolve, smearStaged, STAGING);
+  float ditherDrive = mix(grainFree, grainStaged, STAGING);
+
+  float softness = max(blurDrive, dim * HOVER_BLUR) * keep;
+  float lvl = softness * BLUR_STRENGTH * 4.0;
+  float fade = edge * FADE_STRENGTH * keep;
+
+  vec3 c = towardPage(blurStack(vUv, lvl), fade);
+
+  // Border grain, driven by depth in addition to where a pixel sits. That is
+  // what lets an attenuated card take grain too, since retreating and going
+  // unselected amount to the same input at this stage.
+  float threshold = bayer8(gl_FragCoord.xy / uDitherScale);
+  vec3 source = uDitherScale > 1.0
+    ? towardPage(blurStack(latticeUv(uDitherScale), lvl), fade)
+    : c;
+  vec3 result = mix(c, quantise(source, threshold, LEVELS, GAMMA), DITHER_AMOUNT * ditherDrive * keep);
+
+  // Selection grain is mixed in at fixed settings rather than ramped, so the
+  // pattern holds a constant coarseness throughout and merely becomes visible,
+  // instead of getting rougher as it appears.
+  //
+  // Its tail is clipped to zero. Attenuation decays exponentially, so cells fall
+  // below their individual thresholds at a halving rate and a handful of
+  // stragglers would otherwise persist as long again as the bulk took to go.
+  float hoverRamp = smoothstep(HOVER_CUTOFF, 1.0, pow(dim, HOVER_CURVE)) * HOVER_DITHER;
+  float hoverThreshold = bayer8(gl_FragCoord.xy / (uDitherScale * 1.35));
+  vec3 hoverSource = towardPage(blurStack(latticeUv(uDitherScale * 1.35), lvl), fade);
+  // Derived from the unprocessed colour rather than the border-grained result.
+  // Quantising an already-quantised pixel re-evaluates the accent's luminance
+  // against the scale, which folds that entire band back into the page colour.
+  result = mix(result, quantise(hoverSource, hoverThreshold, HOVER_LEVELS, HOVER_GAMMA), hoverRamp);
+
+  // Materialisation grain is applied last, over everything else. While a card
+  // is still arriving it is the only thing worth reading; letting the standing
+  // grain show through would present as two treatments in competition rather
+  // than a single one completing.
+  float entryThreshold = bayer8(gl_FragCoord.xy / uEntryScale);
+  vec3 entrySource = towardPage(blurStack(latticeUv(uEntryScale), lvl), fade);
+  result = mix(
+    result,
+    quantise(entrySource, entryThreshold, ENTRY_LEVELS, ENTRY_GAMMA),
+    entry * ENTRY_DITHER
+  );
+
+  fragColor = vec4(clamp(result, 0.0, 1.0), 1.0);
+}`;
+
+function build(gl: WebGL2RenderingContext, vert: string, frag: string) {
+  const program = gl.createProgram();
+  if (!program) return null;
+  for (const [type, source] of [
+    [gl.VERTEX_SHADER, vert],
+    [gl.FRAGMENT_SHADER, frag],
+  ] as const) {
+    const shader = gl.createShader(type);
+    if (!shader) return null;
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+      console.error(gl.getShaderInfoLog(shader));
+      return null;
+    }
+    gl.attachShader(program, shader);
+    gl.deleteShader(shader);
+  }
+  gl.bindAttribLocation(program, 0, "aPos");
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    console.error(gl.getProgramInfoLog(program));
+    return null;
+  }
+  return program;
+}
+
+function uniforms(gl: WebGL2RenderingContext, program: WebGLProgram) {
+  const cache = new Map<string, WebGLUniformLocation | null>();
+  return (name: string) => {
+    let loc = cache.get(name);
+    if (loc === undefined) {
+      loc = gl.getUniformLocation(program, name);
+      cache.set(name, loc);
+    }
+    return loc;
+  };
+}
+
+/** Resolves any CSS colour to 0-1 RGB by asking the browser instead of parsing
+    it. Theme tokens here are written in oklch, and naive comma-splitting of the
+    computed string yields a confidently incorrect near-black. */
+function colorReader() {
+  const probe = document.createElement("canvas");
+  probe.width = probe.height = 1;
+  const ctx = probe.getContext("2d", { willReadFrequently: true });
+  return (css: string): [number, number, number] => {
+    if (!ctx) return [0, 0, 0];
+    ctx.fillStyle = "#000";
+    ctx.fillStyle = css;
+    ctx.fillRect(0, 0, 1, 1);
+    const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+    return [r / 255, g / 255, b / 255];
+  };
+}
+
+function texture(gl: WebGL2RenderingContext, w: number, h: number) {
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texImage2D(
+    gl.TEXTURE_2D,
+    0,
+    gl.RGBA,
+    w,
+    h,
+    0,
+    gl.RGBA,
+    gl.UNSIGNED_BYTE,
+    null,
+  );
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  return tex;
+}
+
+export function DitherHelixCarousel({
+  items,
+  brand,
+  accent,
+  cell = 7.5,
+  focusBand = 0.25,
+  twist = 0.8,
+  rise = 0.79,
+  cardRatio = 2,
+  entry: playEntry = true,
+  className,
+  ...props
+}: DitherHelixCarouselProps) {
+  const canvasRef = React.useRef<HTMLCanvasElement>(null);
+  const [active, setActive] = React.useState(0);
+  const [reduced, setReduced] = React.useState(false);
+  const [supported, setSupported] = React.useState(true);
+
+  const settings = React.useRef({
+    accent,
+    cell,
+    focusBand,
+    twist,
+    rise,
+    cardRatio,
+  });
+  settings.current = { accent, cell, focusBand, twist, rise, cardRatio };
+  /** Populated by the render loop so keyboard input drives the same rotation the
+      wheel does. */
+  const step = React.useRef<(by: number) => void>(() => {});
+
+  const count = items.length;
+  const sources = items.map((item) => item.image).join(" ");
+
+  React.useEffect(() => {
+    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const read = () => setReduced(query.matches);
+    read();
+    query.addEventListener("change", read);
+    return () => query.removeEventListener("change", read);
+  }, []);
+
+  React.useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || !count) return;
+    const gl = canvas.getContext("webgl2", { alpha: false, antialias: false });
+    if (!gl) {
+      setSupported(false);
+      return;
+    }
+
+    const readColor = colorReader();
+    const cardProgram = build(gl, CARD_VERT, CARD_FRAG);
+    const blurProgram = build(gl, QUAD_VERT, BLUR_FRAG);
+    const compositeProgram = build(gl, QUAD_VERT, COMPOSITE_FRAG);
+    if (!cardProgram || !blurProgram || !compositeProgram) return;
+    const cardU = uniforms(gl, cardProgram);
+    const blurU = uniforms(gl, blurProgram);
+    const compositeU = uniforms(gl, compositeProgram);
+
+    // --- geometry ---------------------------------------------------------
+    // Each card is a tessellated plane requiring subdivision on both axes. The
+    // trailing deformation that sweeps its upper and lower edges around the axis
+    // varies continuously down the height, and too few rows would render that
+    // curve as a fold.
+    const COLS = 40;
+    const ROWS = 8;
+    const verts: number[] = [];
+    for (let y = 0; y < ROWS; y++) {
+      for (let x = 0; x < COLS; x++) {
+        const x0 = x / COLS;
+        const x1 = (x + 1) / COLS;
+        const y0 = y / ROWS;
+        const y1 = (y + 1) / ROWS;
+        verts.push(x0, y0, x1, y0, x0, y1, x0, y1, x1, y0, x1, y1);
+      }
+    }
+    const cardMesh = gl.createVertexArray();
+    gl.bindVertexArray(cardMesh);
+    const cardBuffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, cardBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    const cardVertexCount = verts.length / 2;
+
+    const quad = gl.createVertexArray();
+    gl.bindVertexArray(quad);
+    const quadBuffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, quadBuffer);
+    gl.bufferData(
+      gl.ARRAY_BUFFER,
+      new Float32Array([0, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 1]),
+      gl.STATIC_DRAW,
+    );
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+    // --- targets ----------------------------------------------------------
+    const sceneFbo = gl.createFramebuffer();
+    let sceneTex = texture(gl, 1, 1);
+    let metaTex = texture(gl, 1, 1);
+    const depth = gl.createRenderbuffer();
+    const blurFbos = [0, 1, 2, 3].map(() => gl.createFramebuffer());
+    let blurTex = [0, 1, 2, 3].map(() => texture(gl, 1, 1));
+
+    const attach = (w: number, h: number) => {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, sceneFbo);
+      gl.deleteTexture(sceneTex);
+      gl.deleteTexture(metaTex);
+      sceneTex = texture(gl, w, h);
+      metaTex = texture(gl, w, h);
+      gl.framebufferTexture2D(
+        gl.FRAMEBUFFER,
+        gl.COLOR_ATTACHMENT0,
+        gl.TEXTURE_2D,
+        sceneTex,
+        0,
+      );
+      gl.framebufferTexture2D(
+        gl.FRAMEBUFFER,
+        gl.COLOR_ATTACHMENT1,
+        gl.TEXTURE_2D,
+        metaTex,
+        0,
+      );
+      gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
+      gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h);
+      gl.framebufferRenderbuffer(
+        gl.FRAMEBUFFER,
+        gl.DEPTH_ATTACHMENT,
+        gl.RENDERBUFFER,
+        depth,
+      );
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+
+      // Every stage halves the target dimensions in addition to blurring, so
+      // reach compounds and the deepest stages are nearly free.
+      blurTex.forEach((tex) => gl.deleteTexture(tex));
+      blurTex = blurFbos.map((fbo, i) => {
+        const tex = texture(
+          gl,
+          Math.max(1, w >> (i + 1)),
+          Math.max(1, h >> (i + 1)),
+        );
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+        gl.framebufferTexture2D(
+          gl.FRAMEBUFFER,
+          gl.COLOR_ATTACHMENT0,
+          gl.TEXTURE_2D,
+          tex,
+          0,
+        );
+        return tex;
+      });
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    };
+
+    // --- textures ---------------------------------------------------------
+    const cards = items.map(() => ({
+      texture: null as WebGLTexture | null,
+      aspect: 1.5,
+    }));
+    const images = items.map((item, i) => {
+      const image = new Image();
+      image.crossOrigin = "anonymous";
+      image.decoding = "async";
+      image.onload = () => {
+        const tex = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texImage2D(
+          gl.TEXTURE_2D,
+          0,
+          gl.RGBA,
+          gl.RGBA,
+          gl.UNSIGNED_BYTE,
+          image,
+        );
+        gl.texParameteri(
+          gl.TEXTURE_2D,
+          gl.TEXTURE_MIN_FILTER,
+          gl.LINEAR_MIPMAP_LINEAR,
+        );
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.generateMipmap(gl.TEXTURE_2D);
+        cards[i].texture = tex;
+        cards[i].aspect = image.naturalWidth / Math.max(image.naturalHeight, 1);
+      };
+      image.src = item.image;
+      return image;
+    });
+
+    // --- state ------------------------------------------------------------
+    let width = 0;
+    let height = 0;
+    let progress = 0;
+    let goal = 0;
+    let smoothed = 0; // velocity feeding the bend
+    let lastInput = 0;
+    let snapped = true;
+    let hovered = -1;
+    let pointerX = -1;
+    let pointerY = -1;
+    let pointerSpeed = 0;
+    let ticks = 0;
+    let frame = 0;
+    let entryStart = 0;
+    let background: [number, number, number] = [0, 0, 0];
+    let accentRgb: [number, number, number] = [1, 1, 1];
+
+    // Bringing a card to the front runs on a fixed duration rather than a decay
+    // rate, so the traversal takes equally long over one slot or six.
+    let tween: { from: number; to: number; at: number } | null = null;
+
+    const dim = new Float32Array(count);
+    const hover = new Float32Array(count);
+    const entryOf = new Float32Array(count).fill(playEntry && !reduced ? 1 : 0);
+    // Re-randomised on every run so the effect is of individual cards
+    // appearing, not of a fixed order being replayed.
+    const order = items.map((_, i) => i).sort(() => Math.random() - 0.5);
+
+    const focal = 1 / Math.tan((FOV * Math.PI) / 360);
+    /** The slot that faces the camera. Everything is measured from here. */
+    const FRONT = Math.floor(count / 2);
+
+    const resize = () => {
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      if (!w || !h) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = w;
+      height = h;
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      attach(canvas.width, canvas.height);
+    };
+    resize();
+    const observer = new ResizeObserver(resize);
+    observer.observe(canvas);
+
+    /** Screen placement for a given index in CSS pixels, together with its
+        distance from the camera. The layout is columnar, so this is sufficient
+        for hit-testing without a ray cast. */
+    const project = (index: number) => {
+      const slot = ((((index - progress) % count) + count) % count) - FRONT;
+      const angle = slot * settings.current.twist;
+      const y = slot * settings.current.rise * CARD_H;
+      const z = Math.cos(angle) * (RADIUS + slot * RADIUS_STEP);
+      const away = CAMERA_Z - z;
+      if (away <= NEAR) return null;
+      const aspect = width / Math.max(height, 1);
+      const sx =
+        ((Math.sin(angle) * (RADIUS + slot * RADIUS_STEP) * focal) /
+          aspect /
+          away) *
+          0.5 +
+        0.5;
+      const sy = 0.5 - ((y * focal) / away) * 0.5;
+      return {
+        x: sx * width,
+        y: sy * height,
+        halfW:
+          ((CARD_H * settings.current.cardRatio * focal) / aspect / away) *
+          0.5 *
+          width *
+          0.5,
+        halfH: ((CARD_H * focal) / away) * 0.5 * height * 0.5,
+        away,
+      };
+    };
+
+    /** Closest card whose projected bounds contain the pointer. */
+    const pick = (px: number, py: number) => {
+      let best = -1;
+      let bestAway = Infinity;
+      for (let i = 0; i < count; i++) {
+        const at = project(i);
+        if (!at) continue;
+        if (Math.abs(px - at.x) > at.halfW || Math.abs(py - at.y) > at.halfH)
+          continue;
+        if (at.away < bestAway) {
+          bestAway = at.away;
+          best = i;
+        }
+      }
+      return best;
+    };
+
+    // --- input ------------------------------------------------------------
+    const onWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      tween = null;
+      goal += event.deltaY * WHEEL;
+      lastInput = performance.now();
+      snapped = false;
+    };
+    canvas.addEventListener("wheel", onWheel, { passive: false });
+
+    step.current = (by: number) => {
+      tween = { from: goal, to: Math.round(goal) + by, at: performance.now() };
+      lastInput = performance.now();
+      snapped = true;
+    };
+
+    let dragFrom: number | null = null;
+    let dragTravel = 0;
+    const onDown = (event: PointerEvent) => {
+      dragFrom = event.clientY;
+      dragTravel = 0;
+      tween = null;
+      canvas.setPointerCapture(event.pointerId);
+    };
+    const onMove = (event: PointerEvent) => {
+      const box = canvas.getBoundingClientRect();
+      const nx = event.clientX - box.left;
+      const ny = event.clientY - box.top;
+      pointerSpeed = Math.hypot(nx - pointerX, ny - pointerY);
+      pointerX = nx;
+      pointerY = ny;
+      if (dragFrom !== null) {
+        const travel = dragFrom - event.clientY;
+        dragTravel += Math.abs(travel);
+        dragFrom = event.clientY;
+        goal += travel * DRAG;
+        lastInput = performance.now();
+        snapped = false;
+      }
+    };
+    const onUp = (event: PointerEvent) => {
+      const wasClick = dragFrom !== null && dragTravel < CLICK_SLOP;
+      dragFrom = null;
+      if (!wasClick) return;
+      const hit = pick(pointerX, pointerY);
+      // Advance to the facing slot along whichever direction is shorter.
+      if (hit >= 0) {
+        const want = (((hit - FRONT) % count) + count) % count;
+        const to = want + Math.round((goal - want) / count) * count;
+        tween = { from: goal, to, at: performance.now() };
+        snapped = true;
+      }
+    };
+    const onLeave = () => {
+      pointerX = -1;
+      pointerY = -1;
+      hovered = -1;
+    };
+
+    canvas.addEventListener("pointerdown", onDown);
+    canvas.addEventListener("pointermove", onMove);
+    canvas.addEventListener("pointerup", onUp);
+    canvas.addEventListener("pointercancel", onUp);
+    canvas.addEventListener("pointerleave", onLeave);
+
+    // --- frame ------------------------------------------------------------
+    const drawQuad = () => {
+      gl.bindVertexArray(quad);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+    };
+
+    const draw = (now: number) => {
+      frame = requestAnimationFrame(draw);
+      if (!width || !height) return;
+      const {
+        cell: cellPx,
+        focusBand: band,
+        twist: turn,
+        rise: pitch,
+        cardRatio: ratio,
+      } = settings.current;
+      const cardW = CARD_H * ratio;
+
+      if (ticks++ % THEME_EVERY === 0) {
+        background = readColor(getComputedStyle(canvas).backgroundColor);
+        accentRgb = readColor(
+          settings.current.accent ?? getComputedStyle(canvas).color,
+        );
+      }
+
+      // Held back until there is artwork to reveal - an untextured card samples
+      // as black, so beginning earlier would spend the sequence on empty
+      // rectangles.
+      const ready = cards.every((card) => card.texture);
+      if (ready && !entryStart) entryStart = now;
+      const elapsed = entryStart ? now - entryStart : 0;
+      if (ready && playEntry && !reduced) {
+        for (let rank = 0; rank < count; rank++) {
+          const t = (elapsed - rank * ENTRY_STAGGER_MS) / ENTRY_MS;
+          entryOf[order[rank]] = 1 - clamp(t, 0, 1);
+        }
+        // Rotation is timed independently of the per-card schedule: it is one
+        // gesture applied to the whole column, and it should still be slowing
+        // as the final card appears.
+        const spin = clamp(elapsed / ENTRY_SPIN_MS, 0, 1);
+        progress = goal - ENTRY_SPIN * (1 - inOutCubic(spin));
+      } else if (ready) {
+        entryOf.fill(0);
+      }
+      const arriving =
+        playEntry && !reduced && ready && elapsed < ENTRY_SPIN_MS;
+
+      // --- turn -----------------------------------------------------------
+      if (tween) {
+        const t = clamp((now - tween.at) / CLICK_MS, 0, 1);
+        goal = tween.from + (tween.to - tween.from) * inOutCubic(t);
+        if (t >= 1) tween = null;
+      } else if (!snapped && now - lastInput > SNAP_IDLE) {
+        goal = Math.round(goal);
+        snapped = true;
+      }
+
+      const before = progress;
+      if (!arriving) {
+        progress +=
+          (goal - progress) * (reduced ? 1 : snapped ? SNAP_EASE : EASE);
+      }
+      const velocity = progress - before;
+      smoothed += (clamp(velocity, -BEND_MAX, BEND_MAX) - smoothed) * BEND_EASE;
+
+      const near = (((Math.round(goal) + FRONT) % count) + count) % count;
+      setActive((prev) => (prev === near ? prev : near));
+
+      // --- hover ----------------------------------------------------------
+      // Reassigned only once pointer velocity drops to deliberate speed;
+      // otherwise a fast sweep would strobe the focus from card to card.
+      if (pointerX >= 0 && pointerSpeed < HOVER_SETTLE)
+        hovered = pick(pointerX, pointerY);
+      pointerSpeed *= 0.8;
+      for (let i = 0; i < count; i++) {
+        const isHovered = i === hovered;
+        const wantHover = isHovered ? 1 : 0;
+        hover[i] +=
+          (wantHover - hover[i]) *
+          (wantHover > hover[i] ? HOVER_IN : HOVER_OUT);
+        let wantDim = 0;
+        if (hovered >= 0) {
+          // Distance in slots, taken the short way round the loop.
+          let gapTo = Math.abs(i - hovered);
+          gapTo = Math.min(gapTo, count - gapTo);
+          wantDim = clamp(gapTo / FOCUS_FALLOFF, 0, 1);
+        }
+        dim[i] +=
+          (wantDim - dim[i]) * (wantDim > dim[i] ? HOVER_IN : HOVER_OUT);
+      }
+
+      // --- pass one: the cards -------------------------------------------
+      gl.bindFramebuffer(gl.FRAMEBUFFER, sceneFbo);
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.enable(gl.DEPTH_TEST);
+      gl.clearBufferfv(gl.COLOR, 0, [
+        background[0],
+        background[1],
+        background[2],
+        1,
+      ]);
+      gl.clearBufferfv(gl.COLOR, 1, [0, 0, 0, 1]);
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      gl.useProgram(cardProgram);
+      gl.bindVertexArray(cardMesh);
+      gl.uniform1f(cardU("uCount"), count);
+      gl.uniform1f(cardU("uProgress"), progress);
+      gl.uniform1f(cardU("uAngleStep"), turn);
+      gl.uniform1f(cardU("uPitch"), pitch * CARD_H);
+      gl.uniform1f(cardU("uVelocity"), smoothed);
+      gl.uniform2f(cardU("uCard"), cardW, CARD_H);
+      gl.uniform1f(cardU("uFocal"), focal);
+      gl.uniform1f(cardU("uAspect"), width / height);
+      gl.uniform3fv(cardU("uBackground"), background);
+      gl.uniform1i(cardU("uMap"), 0);
+      gl.uniform1f(cardU("uEntryScale"), 9.5);
+      gl.uniform1f(cardU("uEntryAspect"), ratio);
+      gl.activeTexture(gl.TEXTURE0);
+
+      for (let i = 0; i < count; i++) {
+        const card = cards[i];
+        if (!card.texture) continue;
+        gl.bindTexture(gl.TEXTURE_2D, card.texture);
+        gl.uniform1f(cardU("uIndex"), i);
+        gl.uniform1f(cardU("uHover"), hover[i]);
+        gl.uniform1f(cardU("uDim"), dim[i]);
+        gl.uniform1f(cardU("uEntry"), entryOf[i]);
+        gl.uniform2f(
+          cardU("uImageRatio"),
+          card.aspect < ratio ? 1 : ratio / card.aspect,
+          card.aspect < ratio ? card.aspect / ratio : 1,
+        );
+        gl.drawArrays(gl.TRIANGLES, 0, cardVertexCount);
+      }
+      gl.disable(gl.DEPTH_TEST);
+
+      // --- pass two: the blur chain ---------------------------------------
+      gl.useProgram(blurProgram);
+      gl.uniform1i(blurU("uMap"), 0);
+      gl.uniform1f(blurU("uSpread"), 4.5);
+      let source = sceneTex;
+      for (let i = 0; i < 4; i++) {
+        const w = Math.max(1, canvas.width >> (i + 1));
+        const h = Math.max(1, canvas.height >> (i + 1));
+        gl.bindFramebuffer(gl.FRAMEBUFFER, blurFbos[i]);
+        gl.viewport(0, 0, w, h);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, source);
+        gl.uniform2f(blurU("uTexel"), 1 / w, 1 / h);
+        drawQuad();
+        source = blurTex[i];
+      }
+
+      // --- pass three: the composite --------------------------------------
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.useProgram(compositeProgram);
+      const bound = [sceneTex, metaTex, ...blurTex];
+      const names = ["uScene", "uMeta", "uBlur1", "uBlur2", "uBlur3", "uBlur4"];
+      bound.forEach((tex, unit) => {
+        gl.activeTexture(gl.TEXTURE0 + unit);
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.uniform1i(compositeU(names[unit]), unit);
+      });
+      gl.uniform2f(compositeU("uResolution"), canvas.width, canvas.height);
+      gl.uniform3fv(compositeU("uBackground"), background);
+      gl.uniform3fv(compositeU("uAccent"), accentRgb);
+      gl.uniform1f(compositeU("uFocusSize"), band);
+      gl.uniform1f(compositeU("uDitherScale"), cellPx);
+      gl.uniform1f(compositeU("uEntryScale"), 9.5);
+      drawQuad();
+      gl.activeTexture(gl.TEXTURE0);
+    };
+    frame = requestAnimationFrame(draw);
+
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      canvas.removeEventListener("wheel", onWheel);
+      canvas.removeEventListener("pointerdown", onDown);
+      canvas.removeEventListener("pointermove", onMove);
+      canvas.removeEventListener("pointerup", onUp);
+      canvas.removeEventListener("pointercancel", onUp);
+      canvas.removeEventListener("pointerleave", onLeave);
+      for (const image of images) image.onload = null;
+      for (const card of cards)
+        if (card.texture) gl.deleteTexture(card.texture);
+      gl.deleteTexture(sceneTex);
+      gl.deleteTexture(metaTex);
+      blurTex.forEach((tex) => gl.deleteTexture(tex));
+      blurFbos.forEach((fbo) => gl.deleteFramebuffer(fbo));
+      gl.deleteFramebuffer(sceneFbo);
+      gl.deleteRenderbuffer(depth);
+      gl.deleteBuffer(cardBuffer);
+      gl.deleteBuffer(quadBuffer);
+      gl.deleteVertexArray(cardMesh);
+      gl.deleteVertexArray(quad);
+      gl.deleteProgram(cardProgram);
+      gl.deleteProgram(blurProgram);
+      gl.deleteProgram(compositeProgram);
+    };
+    // `sources` stands in for `items`: the loop owns the textures, so it must
+    // rebuild when the pictures change and must not when a label does.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sources, count, reduced, playEntry]);
+
+  // No WebGL2 - a blank rectangle is the one outcome worse than no effect. The
+  // helix without its shader is still the work: a native snap scroller of the
+  // same pictures, in the same order.
+  if (!supported) {
+    return (
+      <section
+        aria-roledescription="carousel"
+        aria-label={brand ?? "Gallery"}
+        className={cn(
+          "bg-background text-foreground relative h-full min-h-[24rem] w-full",
+          className,
+        )}
+        {...props}
+      >
+        <ul className="flex h-full snap-y snap-mandatory flex-col items-center gap-3 overflow-y-auto py-[6%]">
+          {items.map((entry) => (
+            <li key={entry.image} className="w-[62%] shrink-0 snap-center">
+              <img
+                src={entry.image}
+                alt={entry.title}
+                className="bg-muted w-full rounded-lg object-cover"
+                style={{ aspectRatio: cardRatio }}
+              />
+            </li>
+          ))}
+        </ul>
+      </section>
+    );
+  }
+
+  return (
+    <section
+      aria-roledescription="carousel"
+      aria-label={brand ?? "Gallery"}
+      className={cn(
+        "bg-background text-foreground relative h-full min-h-[24rem] w-full overflow-hidden select-none",
+        className,
+      )}
+      {...props}
+    >
+      <canvas
+        ref={canvasRef}
+        tabIndex={0}
+        role="listbox"
+        aria-label={brand ?? "Gallery"}
+        aria-activedescendant={`dither-helix-${active}`}
+        className="bg-background text-foreground focus-visible:outline-foreground absolute inset-0 h-full w-full cursor-grab touch-pan-x outline-none focus-visible:outline-2 focus-visible:-outline-offset-4 active:cursor-grabbing"
+        onKeyDown={(event) => {
+          if (event.key === "ArrowDown") step.current(1);
+          else if (event.key === "ArrowUp") step.current(-1);
+          else return;
+          event.preventDefault();
+        }}
+      />
+
+      {/* Everything visible is painted into the canvas, so assistive technology
+          and keyboard users receive this equivalent instead: the same entries in
+          the same sequence. */}
+      <ul className="sr-only">
+        {items.map((item, i) => (
+          <li
+            key={item.image}
+            id={`dither-helix-${i}`}
+            role="option"
+            aria-selected={i === active}
+          >
+            {item.title}
+          </li>
+        ))}
+      </ul>
+
+      {brand ? (
+        <div className="pointer-events-none absolute top-[6%] left-[5%] text-sm font-medium tracking-tight">
+          {brand}
+        </div>
+      ) : null}
+
+      <div className="pointer-events-none absolute bottom-[7%] left-[5%] text-2xl leading-none font-medium tracking-tight">
+        {items[active]?.title}
+      </div>
+
+      <div className="text-muted-foreground pointer-events-none absolute right-[5%] bottom-[7%] text-sm tabular-nums">
+        {String(active + 1).padStart(2, "0")}
+        <span className="opacity-50"> / {String(count).padStart(2, "0")}</span>
+      </div>
+    </section>
+  );
+}
+
+export default DitherHelixCarousel;
+
+
+"use client"
+
+import * as React from "react"
+
+/**
+ * Morph Gallery — a photo gallery whose slides dissolve into each other
+ * through noise instead of cutting or cross-fading.
+ *
+ * The transition is one full-screen shader pass over two textures. An fbm
+ * noise field gives every pixel a threshold, and the progress value sweeps
+ * past those thresholds, so the outgoing frame tears away in drifting tatters
+ * rather than fading uniformly. The threshold is biased by the luminance of
+ * the *incoming* frame, which makes its bright areas burn through first — the
+ * detail that stops it reading as a generic dissolve filter.
+ *
+ * Self-contained: raw WebGL, React is the only import. No gallery library, no
+ * animation library, no CSS file. The canvas sizes itself from its own box.
+ *
+ * Textures need CORS. An image served without `Access-Control-Allow-Origin`
+ * cannot be uploaded to WebGL at all, so the component detects that and falls
+ * back to a plain DOM cross-fade — the gallery still works, it just stops
+ * morphing. That is the difference between "no shader" and "black rectangle".
+ */
+
+export type MorphItem = {
+  /** Full-size image. Must be served with CORS headers to be morphed. */
+  src: string
+  /** Thumbnail for the strip. Falls back to `src`, which is wasteful. */
+  thumb?: string
+  alt?: string
+}
+
+export type MorphGalleryProps = {
+  items: MorphItem[]
+  /** **Must be a definite length.** The canvas fills this box. */
+  height?: string
+  /** Milliseconds of dissolve. */
+  duration?: number
+  /** fbm frequency. Higher tears into finer shreds. */
+  noiseScale?: number
+  /** Width of the dissolve front, in threshold units. 0 is a hard edge. */
+  edge?: number
+  /** How far the frames slide against each other while dissolving. */
+  drift?: number
+  /** Wrap past the ends. */
+  loop?: boolean
+  /** Milliseconds between automatic advances. 0 (default) is off. */
+  autoplay?: number
+  arrows?: boolean
+  thumbnails?: boolean
+  /** Controlled index. Omit for uncontrolled. */
+  index?: number
+  defaultIndex?: number
+  onIndexChange?: (index: number) => void
+  className?: string
+}
+
+// #region gallery
+/** Wrap past the ends when looping, clamp at them when not. */
+export const wrapIndex = (i: number, n: number, loop: boolean): number => {
+  if (n <= 0) return 0
+  return loop ? ((i % n) + n) % n : Math.min(Math.max(i, 0), n - 1)
+}
+
+/** Quintic in-out: the dissolve starts and ends still, and hurries the middle. */
+export const easeInOutQuint = (t: number): number => {
+  const x = Math.min(Math.max(t, 0), 1)
+  return x < 0.5 ? 16 * x ** 5 : 1 - (-2 * x + 2) ** 5 / 2
+}
+
+/**
+ * `object-fit: cover` expressed as a UV scale about the centre. Both factors
+ * are <= 1: the sampled window shrinks, so the image crops rather than
+ * stretching, whichever way the box is out of proportion.
+ */
+export const coverScale = (
+  canvasAspect: number,
+  imgAspect: number,
+): [number, number] =>
+  canvasAspect > imgAspect
+    ? [1, imgAspect / canvasAspect]
+    : [canvasAspect / imgAspect, 1]
+// #endregion
+
+const VERT = `
+attribute vec2 a_position;
+varying vec2 v_uv;
+void main() {
+  v_uv = a_position * 0.5 + 0.5;
+  gl_Position = vec4(a_position, 0.0, 1.0);
+}
+`
+
+const FRAG = `
+precision highp float;
+
+uniform sampler2D u_from;
+uniform sampler2D u_to;
+uniform float u_progress;
+uniform vec2 u_resolution;
+uniform float u_fromAspect;
+uniform float u_toAspect;
+uniform float u_scale;
+uniform float u_direction;
+uniform float u_edge;
+uniform float u_drift;
+
+varying vec2 v_uv;
+
+vec3 permute(vec3 x) {
+  return mod(((x * 34.0) + 1.0) * x, 289.0);
+}
+
+float snoise(vec2 v) {
+  const vec4 C = vec4(
+    0.211324865405187,
+    0.366025403784439,
+   -0.577350269189626,
+    0.024390243902439
+  );
+  vec2 i  = floor(v + dot(v, C.yy));
+  vec2 x0 = v - i + dot(i, C.xx);
+  vec2 i1 = (x0.x > x0.y) ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+  vec4 x12 = x0.xyxy + C.xxzz;
+  x12.xy -= i1;
+  i = mod(i, 289.0);
+  vec3 p = permute(
+    permute(i.y + vec3(0.0, i1.y, 1.0)) + i.x + vec3(0.0, i1.x, 1.0)
+  );
+  vec3 m = max(0.5 - vec3(dot(x0, x0), dot(x12.xy, x12.xy), dot(x12.zw, x12.zw)), 0.0);
+  m = m * m;
+  m = m * m;
+  vec3 x  = 2.0 * fract(p * C.www) - 1.0;
+  vec3 h  = abs(x) - 0.5;
+  vec3 ox = floor(x + 0.5);
+  vec3 a0 = x - ox;
+  m *= 1.79284291400159 - 0.85373472095314 * (a0 * a0 + h * h);
+  vec3 g;
+  g.x  = a0.x  * x0.x  + h.x  * x0.y;
+  g.yz = a0.yz * x12.xz + h.yz * x12.yw;
+  return 130.0 * dot(m, g);
+}
+
+float fbm(vec2 v) {
+  float value = 0.0;
+  float amplitude = 0.5;
+  for (int i = 0; i < 5; i++) {
+    value += amplitude * snoise(v);
+    v *= 2.0;
+    amplitude *= 0.5;
+  }
+  return value;
+}
+
+// The drift below pushes UVs past the edge of the image, and CLAMP_TO_EDGE
+// answers that by smearing the last row of pixels into long vertical streaks.
+// Reflecting instead keeps real picture there. Done in the shader because
+// MIRRORED_REPEAT is illegal on the non-power-of-two textures photos produce.
+vec2 mirror(vec2 uv) {
+  return 1.0 - abs(1.0 - mod(uv, 2.0));
+}
+
+vec2 coverUV(vec2 uv, float imgAspect) {
+  float canvasAspect = u_resolution.x / u_resolution.y;
+  vec2 scale = (canvasAspect > imgAspect)
+    ? vec2(1.0, imgAspect / canvasAspect)
+    : vec2(canvasAspect / imgAspect, 1.0);
+  return mirror((uv - 0.5) * scale + 0.5);
+}
+
+void main() {
+  // Widen the sweep by one edge at each end, so progress 0 and 1 are fully
+  // one image or the other rather than already half-dissolved.
+  float adjusted = u_progress * (1.0 + 2.0 * u_edge) - u_edge;
+
+  float noise = fbm(v_uv * u_scale + vec2(0.0, u_progress * u_direction)) * 0.5 + 0.5;
+  // Bias the threshold by how bright the incoming frame is here: its lit areas
+  // cross the front first, so the new image appears to burn through the old.
+  noise = smoothstep(
+    0.0,
+    2.0,
+    length(texture2D(u_to, coverUV(v_uv, u_toAspect)).rgb) + noise
+  );
+
+  float mixFactor = 1.0 - smoothstep(adjusted - u_edge, adjusted + u_edge, noise);
+
+  // Both frames slide, by different amounts and in opposite directions, so the
+  // tatters have parallax against each other instead of sitting in one plane.
+  vec2 fromUV = coverUV(
+    v_uv + vec2(0.0, noise * u_progress * u_drift * u_direction),
+    u_fromAspect
+  );
+  vec2 toUV = coverUV(
+    v_uv + vec2(0.0, noise * (1.0 - u_progress) * -0.5 * u_drift * u_direction),
+    u_toAspect
+  );
+
+  gl_FragColor = mix(texture2D(u_from, fromUV), texture2D(u_to, toUV), mixFactor);
+}
+`
+
+const compile = (gl: WebGLRenderingContext, type: number, src: string) => {
+  const shader = gl.createShader(type)
+  if (!shader) throw new Error("could not create shader")
+  gl.shaderSource(shader, src)
+  gl.compileShader(shader)
+  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+    const log = gl.getShaderInfoLog(shader)
+    gl.deleteShader(shader)
+    throw new Error("shader compile failed: " + log)
+  }
+  return shader
+}
+
+const link = (gl: WebGLRenderingContext, vertSrc: string, fragSrc: string) => {
+  const vert = compile(gl, gl.VERTEX_SHADER, vertSrc)
+  const frag = compile(gl, gl.FRAGMENT_SHADER, fragSrc)
+  const program = gl.createProgram()
+  if (!program) throw new Error("could not create program")
+  gl.attachShader(program, vert)
+  gl.attachShader(program, frag)
+  gl.linkProgram(program)
+  // The shaders are owned by the program once attached; drop our references
+  // now so they are freed with it rather than leaking per mount.
+  gl.deleteShader(vert)
+  gl.deleteShader(frag)
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    const log = gl.getProgramInfoLog(program)
+    gl.deleteProgram(program)
+    throw new Error("program link failed: " + log)
+  }
+  return program
+}
+
+const loadImage = (src: string) =>
+  new Promise<HTMLImageElement>((resolve, reject) => {
+    const img = new Image()
+    // Without this the texture upload throws and the whole gallery goes black.
+    // With it, a host that sends no CORS header fails here instead — which we
+    // can see, and fall back from.
+    img.crossOrigin = "anonymous"
+    img.decoding = "async"
+    img.onload = () => resolve(img)
+    img.onerror = () => reject(new Error("could not load " + src))
+    img.src = src
+  })
+
+export default function MorphGallery({
+  items,
+  height = "100svh",
+  duration = 1500,
+  noiseScale = 3.5,
+  edge = 0.15,
+  drift = 0.5,
+  loop = true,
+  autoplay = 0,
+  arrows = true,
+  thumbnails = true,
+  index,
+  defaultIndex = 0,
+  onIndexChange,
+  className = "",
+}: MorphGalleryProps) {
+  const canvasRef = React.useRef<HTMLCanvasElement | null>(null)
+  const [uncontrolled, setUncontrolled] = React.useState(() =>
+    wrapIndex(defaultIndex, items.length, loop),
+  )
+  const active = index === undefined ? uncontrolled : wrapIndex(index, items.length, loop)
+
+  const [failed, setFailed] = React.useState(false)
+  const [ready, setReady] = React.useState(false)
+  const [generation, setGeneration] = React.useState(0)
+  const [reduced, setReduced] = React.useState(false)
+  const [paused, setPaused] = React.useState(false)
+
+  React.useEffect(() => {
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)")
+    const sync = () => setReduced(mq.matches)
+    sync()
+    mq.addEventListener("change", sync)
+    return () => mq.removeEventListener("change", sync)
+  }, [])
+
+  const go = React.useCallback(
+    (next: number) => {
+      const wrapped = wrapIndex(next, items.length, loop)
+      if (index === undefined) setUncontrolled(wrapped)
+      onIndexChange?.(wrapped)
+    },
+    [index, items.length, loop, onIndexChange],
+  )
+
+  // The render loop reads live values through refs, so retuning the dissolve
+  // never tears down the GL context.
+  const tuning = React.useRef({ duration, noiseScale, edge, drift, reduced })
+  tuning.current = { duration, noiseScale, edge, drift, reduced }
+
+  // A transition is requested by index changes and consumed by the loop.
+  const request = React.useRef<{ from: number; to: number } | null>(null)
+  const previous = React.useRef(active)
+  React.useEffect(() => {
+    if (previous.current === active) return
+    request.current = { from: previous.current, to: active }
+    previous.current = active
+  }, [active])
+
+  // Rebuilding on the source list is the point: new images, new textures.
+  const sources = items.map((i) => i.src).join("\n")
+
+  React.useEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas || items.length === 0) return
+
+    const gl =
+      canvas.getContext("webgl", { alpha: false, antialias: false }) ??
+      (canvas.getContext("experimental-webgl") as WebGLRenderingContext | null)
+    if (!gl) {
+      setFailed(true)
+      return
+    }
+
+    let program: WebGLProgram | null = null
+    let buffer: WebGLBuffer | null = null
+    // Indexed by item, with holes: an image that has not arrived yet — or
+    // never will — leaves a null behind rather than shifting its neighbours.
+    const textures: (WebGLTexture | null)[] = items.map(() => null)
+    const aspects: number[] = items.map(() => 1)
+    let raf = 0
+    let disposed = false
+
+    // Dissolve state, in the loop rather than in React: it changes every frame.
+    let from = active
+    let to = active
+    let progress = 1
+    let startedAt = 0
+    let direction = 1
+
+    const onLost = (e: Event) => {
+      e.preventDefault()
+      cancelAnimationFrame(raf)
+    }
+    // A restored context has nothing in it — every object above is gone, so
+    // the only honest response is to build the whole thing again.
+    const onRestored = () => setGeneration((g) => g + 1)
+    canvas.addEventListener("webglcontextlost", onLost)
+    canvas.addEventListener("webglcontextrestored", onRestored)
+
+    const resize = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2)
+      const w = Math.round(canvas.clientWidth * dpr)
+      const h = Math.round(canvas.clientHeight * dpr)
+      if (w === 0 || h === 0 || (canvas.width === w && canvas.height === h)) return
+      canvas.width = w
+      canvas.height = h
+      gl.viewport(0, 0, w, h)
+    }
+    const observer = new ResizeObserver(resize)
+    observer.observe(canvas)
+
+    let uniforms: Record<string, WebGLUniformLocation | null> = {}
+
+    // Until every image is in, `from` or `to` can point at a hole. Showing the
+    // nearest texture that does exist beats binding null, which draws black.
+    const pick = (i: number) => textures[i] ?? textures.find((t) => t) ?? null
+
+    const draw = () => {
+      if (disposed) return
+      const t = tuning.current
+
+      const pending = request.current
+      if (pending) {
+        request.current = null
+        if (pending.from !== pending.to) {
+          from = pending.from
+          to = pending.to
+          progress = 0
+          startedAt = performance.now()
+          // Direction follows the shortest way round, so a wrap from the last
+          // slide to the first drifts forward like every other step.
+          const n = items.length
+          const forward = loop
+            ? ((pending.to - pending.from + n) % n) * 2 <= n
+            : pending.to > pending.from
+          direction = forward ? 1 : -1
+        }
+      }
+
+      if (progress < 1) {
+        // Reduced motion keeps the gallery but drops the animation: the slide
+        // is simply there on the next frame.
+        const span = t.reduced ? 0 : Math.max(t.duration, 1)
+        const elapsed = performance.now() - startedAt
+        progress = span === 0 ? 1 : easeInOutQuint(Math.min(elapsed / span, 1))
+      }
+
+      const fromTex = pick(from)
+      const toTex = pick(to)
+      if (!fromTex || !toTex) return
+
+      gl.activeTexture(gl.TEXTURE0)
+      gl.bindTexture(gl.TEXTURE_2D, fromTex)
+      gl.uniform1i(uniforms.from, 0)
+      gl.activeTexture(gl.TEXTURE1)
+      gl.bindTexture(gl.TEXTURE_2D, toTex)
+      gl.uniform1i(uniforms.to, 1)
+
+      gl.uniform1f(uniforms.progress, progress)
+      gl.uniform2f(uniforms.resolution, canvas.width, canvas.height)
+      gl.uniform1f(uniforms.fromAspect, aspects[from] ?? 1)
+      gl.uniform1f(uniforms.toAspect, aspects[to] ?? 1)
+      gl.uniform1f(uniforms.scale, t.noiseScale)
+      gl.uniform1f(uniforms.direction, direction)
+      gl.uniform1f(uniforms.edge, Math.max(t.edge, 0.001))
+      gl.uniform1f(uniforms.drift, t.drift)
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+    }
+
+    const frame = () => {
+      draw()
+      raf = requestAnimationFrame(frame)
+    }
+
+    const start = async () => {
+      try {
+        program = link(gl, VERT, FRAG)
+        gl.useProgram(program)
+
+        buffer = gl.createBuffer()
+        gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
+        gl.bufferData(
+          gl.ARRAY_BUFFER,
+          new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]),
+          gl.STATIC_DRAW,
+        )
+        const loc = gl.getAttribLocation(program, "a_position")
+        gl.enableVertexAttribArray(loc)
+        gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0)
+
+        for (const name of [
+          "from", "to", "progress", "resolution",
+          "fromAspect", "toAspect", "scale", "direction", "edge", "drift",
+        ]) {
+          uniforms[name] = gl.getUniformLocation(program, "u_" + name)
+        }
+
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true)
+
+        // Each image is uploaded the moment it arrives and the loop starts on
+        // the first one. Waiting for all of them means a black rectangle for
+        // as long as the slowest image takes, which on a real connection is
+        // the whole first impression.
+        let running = false
+        let refused = 0
+        await Promise.all(
+          items.map((item, i) =>
+            loadImage(item.src).then(
+              (img) => {
+                if (disposed) return
+                const tex = gl.createTexture()
+                gl.bindTexture(gl.TEXTURE_2D, tex)
+                gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img)
+                // Photos are not powers of two, so mipmaps and repeat are both
+                // off the table in WebGL1 — clamp and linear are the only
+                // legal pair, and the wrong one renders black with no error.
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+                textures[i] = tex
+                aspects[i] = img.naturalWidth / Math.max(img.naturalHeight, 1)
+                if (!running) {
+                  running = true
+                  resize()
+                  setReady(true)
+                  raf = requestAnimationFrame(frame)
+                }
+              },
+              () => {
+                // One broken URL should cost one slide, not the effect. Only
+                // when nothing at all loads is there no gallery to shade.
+                refused += 1
+                if (refused === items.length && !disposed) setFailed(true)
+              },
+            ),
+          ),
+        )
+      } catch {
+        // No WebGL, or a driver that refused the program. Either way: show the
+        // pictures without the morph rather than showing nothing.
+        if (!disposed) setFailed(true)
+      }
+    }
+    void start()
+
+    return () => {
+      disposed = true
+      cancelAnimationFrame(raf)
+      observer.disconnect()
+      canvas.removeEventListener("webglcontextlost", onLost)
+      canvas.removeEventListener("webglcontextrestored", onRestored)
+      for (const tex of textures) if (tex) gl.deleteTexture(tex)
+      if (buffer) gl.deleteBuffer(buffer)
+      if (program) gl.deleteProgram(program)
+      textures.fill(null)
+    }
+    // `active` is read once to seed the first frame; changes arrive through
+    // `request` instead, which is why it is deliberately not a dependency.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sources, generation, items.length, loop])
+
+  // ---- autoplay ------------------------------------------------------------
+  React.useEffect(() => {
+    if (!autoplay || reduced || paused || items.length < 2) return
+    const id = window.setInterval(() => go(active + 1), Math.max(autoplay, 600))
+    return () => window.clearInterval(id)
+  }, [autoplay, reduced, paused, active, go, items.length])
+
+  React.useEffect(() => {
+    // A tab in the background should not silently burn through the gallery.
+    const sync = () => setPaused(document.hidden)
+    document.addEventListener("visibilitychange", sync)
+    return () => document.removeEventListener("visibilitychange", sync)
+  }, [])
+
+  // ---- pointer and keyboard ------------------------------------------------
+  const swipe = React.useRef<number | null>(null)
+  const onPointerDown = (e: React.PointerEvent) => {
+    swipe.current = e.clientX
+  }
+  const onPointerUp = (e: React.PointerEvent) => {
+    const startX = swipe.current
+    swipe.current = null
+    if (startX === null) return
+    const dx = e.clientX - startX
+    if (Math.abs(dx) > 48) go(active + (dx < 0 ? 1 : -1))
+  }
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "ArrowLeft") {
+      e.preventDefault()
+      go(active - 1)
+    } else if (e.key === "ArrowRight") {
+      e.preventDefault()
+      go(active + 1)
+    }
+  }
+
+  const atStart = !loop && active === 0
+  const atEnd = !loop && active === items.length - 1
+  const current = items[active]
+
+  const arrowClass =
+    "absolute top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center " +
+    "rounded-full border border-white/20 bg-white/10 text-white backdrop-blur-md " +
+    "transition-colors hover:bg-white/25 focus-visible:outline focus-visible:outline-2 " +
+    "focus-visible:outline-offset-2 focus-visible:outline-white " +
+    "disabled:pointer-events-none disabled:opacity-25"
+
+  return (
+    <section
+      className={"relative w-full overflow-hidden bg-black " + className}
+      style={{ height }}
+      role="region"
+      aria-roledescription="carousel"
+      aria-label="Image gallery"
+      tabIndex={0}
+      onKeyDown={onKeyDown}
+      onPointerDown={onPointerDown}
+      onPointerUp={onPointerUp}
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={() => setPaused(false)}
+    >
+      {failed ? (
+        // The same gallery without the shader: stacked images, opacity only.
+        items.map((item, i) => (
+          <img
+            key={item.src}
+            src={item.src}
+            alt={item.alt ?? ""}
+            className="absolute inset-0 block h-full w-full object-cover transition-opacity duration-700 motion-reduce:transition-none"
+            style={{ maxWidth: "none", opacity: i === active ? 1 : 0 }}
+            aria-hidden={i !== active}
+          />
+        ))
+      ) : (
+        <canvas
+          ref={canvasRef}
+          className="absolute inset-0 block h-full w-full"
+          style={{
+            // Nothing is on the canvas until the textures land; fading it in
+            // avoids a black flash on a slow connection.
+            opacity: ready ? 1 : 0,
+            transition: "opacity 400ms ease",
+          }}
+          aria-hidden="true"
+        />
+      )}
+
+      <div
+        className="pointer-events-none absolute inset-x-0 bottom-0 z-[5] h-56 bg-gradient-to-b from-transparent to-black/65"
+        aria-hidden="true"
+      />
+
+      {arrows && items.length > 1 && (
+        <>
+          <button
+            type="button"
+            className={arrowClass + " left-4 sm:left-8"}
+            onClick={() => go(active - 1)}
+            disabled={atStart}
+            aria-label="Previous image"
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <polyline points="15 18 9 12 15 6" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            className={arrowClass + " right-4 sm:right-8"}
+            onClick={() => go(active + 1)}
+            disabled={atEnd}
+            aria-label="Next image"
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <polyline points="9 18 15 12 9 6" />
+            </svg>
+          </button>
+        </>
+      )}
+
+      {thumbnails && items.length > 1 && (
+        <ul
+          className={
+            "absolute inset-x-0 bottom-8 z-10 mx-auto flex w-max max-w-[calc(100%-2rem)] gap-2 " +
+            "list-none overflow-x-auto scroll-smooth p-0 pb-2.5 " +
+            "[&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-track]:rounded [&::-webkit-scrollbar-track]:bg-white/10 " +
+            "[&::-webkit-scrollbar-thumb]:rounded [&::-webkit-scrollbar-thumb]:bg-white/30 " +
+            "max-sm:hidden"
+          }
+        >
+          {items.map((item, i) => (
+            <li key={item.src} className="shrink-0 list-none">
+              <button
+                type="button"
+                onClick={() => go(i)}
+                aria-current={i === active}
+                aria-label={item.alt ? "Show " + item.alt : "Show image " + (i + 1)}
+                className={
+                  "block cursor-pointer overflow-hidden rounded border-2 bg-transparent p-0 transition " +
+                  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white " +
+                  (i === active
+                    ? "border-white opacity-100"
+                    : "border-transparent opacity-55 hover:opacity-85")
+                }
+              >
+                <img
+                  src={item.thumb ?? item.src}
+                  alt=""
+                  width={80}
+                  height={50}
+                  loading="lazy"
+                  decoding="async"
+                  className="block object-cover"
+                  // Preflight's img { max-width: 100% } would otherwise shrink
+                  // these inside the scroller and break the strip's rhythm.
+                  style={{ maxWidth: "none", width: 80, height: 50 }}
+                />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <span className="sr-only" aria-live="polite">
+        {current ? current.alt ?? "Image " + (active + 1) : ""}
+        {" — "}
+        {active + 1} of {items.length}
+      </span>
+    </section>
+  )
+}

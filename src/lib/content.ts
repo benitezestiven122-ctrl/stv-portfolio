@@ -51,7 +51,7 @@ export async function getDisciplines(l: Locale): Promise<Discipline[]> {
     const cms = m ? mapDisciplineMedia(m, l) : null;
     return {
     slug: d.slug,
-    group: d.group,
+    pattern: d.pattern,
     name: d.name[l],
     legend: d.legend[l],
     stats: d.stats[l],

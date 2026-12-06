@@ -1,24 +1,29 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { getDisciplines, getProjects, getProject, getSite } from '../../src/lib/content';
 import { withPlaceholder } from '../../src/lib/media';
 
 describe('content layer', () => {
-  test('sin SANITY_PROJECT_ID usa placeholders: 6 disciplinas en orden', async () => {
+  test('sin SANITY_PROJECT_ID usa placeholders: 4 disciplinas en orden', async () => {
     const d = await getDisciplines('es');
-    expect(d.map(x => x.slug)).toEqual(['3d', 'ilustracion', 'motion', 'vj', 'diseno-web', 'desarrollo-web']);
-    expect(d.find(x => x.slug === 'vj')!.group).toBe('audiovisual');
-    expect(d.find(x => x.slug === 'ilustracion')!.group).toBe('static');
-    expect(d.find(x => x.slug === 'diseno-web')!.group).toBe('web');
+    expect(d.map(x => x.slug)).toEqual(['motion', 'vj', 'ilustracion', 'desarrollo']);
+    expect(d.map(x => x.pattern)).toEqual(['endless', 'helix', 'wheel', 'halo']);
   });
 
-  test('cada disciplina tiene 4 proyectos placeholder', async () => {
-    expect(await getProjects('en', '3d')).toHaveLength(4);
-    for (const d of await getDisciplines('es')) expect(await getProjects('es', d.slug)).toHaveLength(4);
+  test('esquemas Sanity aceptan solo los 4 slugs', () => {
+    const src = readFileSync('studio/schemas/common.ts', 'utf8');
+    const values = [...src.matchAll(/value: '([^']+)'/g)].map(m => m[1]);
+    expect(values).toEqual(['motion', 'vj', 'ilustracion', 'desarrollo']);
+  });
+
+  test('cada disciplina tiene 6 proyectos placeholder', async () => {
+    expect(await getProjects('en', 'motion')).toHaveLength(6);
+    for (const d of await getDisciplines('es')) expect(await getProjects('es', d.slug)).toHaveLength(6);
   });
 
   test('getProject inexistente devuelve null', async () => {
-    expect(await getProject('es', '3d', 'no-existe')).toBeNull();
-    expect((await getProject('es', '3d', 'proyecto-1'))!.discipline).toBe('3d');
+    expect(await getProject('es', 'motion', 'no-existe')).toBeNull();
+    expect((await getProject('es', 'motion', 'proyecto-1'))!.discipline).toBe('motion');
   });
 
   test('getSite devuelve titulos distintos por idioma', async () => {
@@ -26,8 +31,8 @@ describe('content layer', () => {
   });
 
   test('withPlaceholder reemplaza imagen sin src', () => {
-    expect(withPlaceholder({ kind: 'image', src: '', alt: '' }, 'image', '3d-card').kind).toBe('image');
-    expect((withPlaceholder(undefined, 'image', '3d-card') as any).src).toMatch(/^\/placeholders\//);
+    expect(withPlaceholder({ kind: 'image', src: '', alt: '' }, 'image', 'motion-card').kind).toBe('image');
+    expect((withPlaceholder(undefined, 'image', 'motion-card') as any).src).toMatch(/^\/placeholders\//);
   });
 
   test('youtube sin id cae a imagen placeholder', () => {
@@ -50,11 +55,11 @@ describe('content layer', () => {
   });
 
   test('fallbacks usan la categoria real, sin duplicar key', () => {
-    expect((withPlaceholder(null, 'image', '3d', 'cards') as any).src).toBe('/placeholders/cards/3d.webp');
+    expect((withPlaceholder(null, 'image', 'motion', 'cards') as any).src).toBe('/placeholders/cards/motion.webp');
     expect((withPlaceholder(null, 'image', 'p-1', 'projects') as any).src).toBe('/placeholders/projects/p-1.webp');
     expect((withPlaceholder({ kind: 'video', src: '', poster: '' }, 'video', 'p-1', 'gallery') as any).src).toBe('/placeholders/gallery/p-1.webp');
     expect((withPlaceholder({ kind: 'youtube', id: 'a', poster: '' }, 'youtube', 'p', 'projects') as any).poster).toBe('/placeholders/projects/p.webp');
-    expect((withPlaceholder(null, 'image', '3d') as any).src).not.toMatch(/\/images\//);
+    expect((withPlaceholder(null, 'image', 'motion') as any).src).not.toMatch(/\/images\//);
   });
 
   test('card y model de disciplina siguen la convencion', async () => {

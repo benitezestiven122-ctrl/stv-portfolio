@@ -54,13 +54,13 @@ describe('mapProjects', () => {
 
 describe('mapDisciplineMedia', () => {
   it('maps card and model', () => {
-    const m = mapDisciplineMedia({ slug: '3d', card: img('https://c/x.jpg'), model: { asset: { url: 'https://c/m.glb' } } }, 'es');
+    const m = mapDisciplineMedia({ slug: 'motion', card: img('https://c/x.jpg'), model: { asset: { url: 'https://c/m.glb' } } }, 'es');
     expect(m.card).toMatchObject({ src: 'https://c/x.jpg' });
     expect(m.model).toEqual({ kind: 'model', src: 'https://c/m.glb' });
   });
   it('missing -> placeholders', () => {
-    const m = mapDisciplineMedia({ slug: '3d' }, 'en');
-    expect(m.card).toMatchObject({ src: '/placeholders/cards/3d.webp' });
+    const m = mapDisciplineMedia({ slug: 'motion' }, 'en');
+    expect(m.card).toMatchObject({ src: '/placeholders/cards/motion.webp' });
     expect(m.model).toEqual({ kind: 'model', src: '' });
   });
 });

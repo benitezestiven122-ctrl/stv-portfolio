@@ -1,9 +1,9 @@
 import type { Locale } from '../lib/shared';
-import type { Group } from '../lib/types';
+import type { Pattern } from '../lib/types';
 
 export type DisciplineDef = {
   slug: string;
-  group: Group;
+  pattern: Pattern;
   name: Record<Locale, string>;
   legend: Record<Locale, string>;
   stats: Record<Locale, { label: string; value: string }[]>;
@@ -15,48 +15,36 @@ const stats = (es: [string, string][], en: [string, string][]) => ({
   en: en.map(([label, value]) => ({ label, value }))
 });
 
-// Name, legend, stats and skills live in code (not CMS). Placeholder copy for phase 1.
+// Order = hierarchy (selector, navbar, pages, Sanity). Name, legend, stats and skills live in code (not CMS). Placeholder copy.
+export const DISCIPLINE_ORDER = ['motion', 'vj', 'ilustracion', 'desarrollo'] as const;
+
 export const disciplineDefs: DisciplineDef[] = [
   {
-    slug: '3d', group: 'audiovisual',
-    name: { es: 'Modelado 3D', en: '3D Modeling' },
-    legend: { es: 'Objetos y escenas en tres dimensiones.', en: 'Objects and scenes in three dimensions.' },
-    stats: stats([['Proyectos', '4'], ['Motor', 'Blender']], [['Projects', '4'], ['Engine', 'Blender']]),
-    skills: ['Blender', 'Substance', 'Cycles']
+    slug: 'motion', pattern: 'endless',
+    name: { es: 'Motion y audiovisual', en: 'Motion & audiovisual' },
+    legend: { es: 'Piezas en movimiento: 3D, 2D y motion graphics.', en: 'Moving pieces: 3D, 2D and motion graphics.' },
+    stats: stats([['Proyectos', '6'], ['Cuadros', '60 fps']], [['Projects', '6'], ['Frames', '60 fps']]),
+    skills: ['Blender', 'After Effects', 'Cinema 4D']
   },
   {
-    slug: 'ilustracion', group: 'static',
-    name: { es: 'Ilustración', en: 'Illustration' },
-    legend: { es: 'Imagen fija con carácter propio.', en: 'Still images with their own character.' },
-    stats: stats([['Proyectos', '4'], ['Formato', 'Digital']], [['Projects', '4'], ['Format', 'Digital']]),
-    skills: ['Procreate', 'Photoshop', 'Illustrator']
-  },
-  {
-    slug: 'motion', group: 'audiovisual',
-    name: { es: 'Motion Graphics', en: 'Motion Graphics' },
-    legend: { es: 'Gráficos en movimiento para pantalla.', en: 'Moving graphics for screens.' },
-    stats: stats([['Proyectos', '4'], ['Cuadros', '60 fps']], [['Projects', '4'], ['Frames', '60 fps']]),
-    skills: ['After Effects', 'Cinema 4D', 'Premiere']
-  },
-  {
-    slug: 'vj', group: 'audiovisual',
+    slug: 'vj', pattern: 'helix',
     name: { es: 'VJ', en: 'VJ' },
     legend: { es: 'Visuales en vivo para música y eventos.', en: 'Live visuals for music and events.' },
-    stats: stats([['Proyectos', '4'], ['Modo', 'En vivo']], [['Projects', '4'], ['Mode', 'Live']]),
+    stats: stats([['Proyectos', '6'], ['Modo', 'En vivo']], [['Projects', '6'], ['Mode', 'Live']]),
     skills: ['Resolume', 'TouchDesigner', 'Notch']
   },
   {
-    slug: 'diseno-web', group: 'web',
-    name: { es: 'Diseño web', en: 'Web Design' },
-    legend: { es: 'Interfaces claras y con identidad.', en: 'Clear interfaces with identity.' },
-    stats: stats([['Proyectos', '4'], ['Enfoque', 'UI/UX']], [['Projects', '4'], ['Focus', 'UI/UX']]),
-    skills: ['Figma', 'Prototipado', 'Sistemas de diseño']
+    slug: 'ilustracion', pattern: 'wheel',
+    name: { es: 'Ilustración', en: 'Illustration' },
+    legend: { es: 'Imagen fija con carácter propio.', en: 'Still images with their own character.' },
+    stats: stats([['Proyectos', '6'], ['Formato', 'Digital']], [['Projects', '6'], ['Format', 'Digital']]),
+    skills: ['Procreate', 'Photoshop', 'Illustrator']
   },
   {
-    slug: 'desarrollo-web', group: 'web',
-    name: { es: 'Desarrollo web', en: 'Web Development' },
-    legend: { es: 'Sitios rápidos, accesibles y a medida.', en: 'Fast, accessible, custom-built sites.' },
-    stats: stats([['Proyectos', '4'], ['Stack', 'Astro']], [['Projects', '4'], ['Stack', 'Astro']]),
+    slug: 'desarrollo', pattern: 'halo',
+    name: { es: 'Desarrollo', en: 'Development' },
+    legend: { es: 'Diseño y desarrollo web rápido, accesible y a medida.', en: 'Fast, accessible, custom web design and development.' },
+    stats: stats([['Proyectos', '6'], ['Stack', 'Astro']], [['Projects', '6'], ['Stack', 'Astro']]),
     skills: ['Astro', 'TypeScript', 'three.js']
   }
 ];

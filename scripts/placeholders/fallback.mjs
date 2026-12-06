@@ -9,8 +9,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 const OUT = resolve(here, '../../public/placeholders');
 
 // Keep in sync with src/data/disciplines.ts + projects.ts (tests/unit/placeholders.test.ts guards drift).
-export const DISCIPLINES = ['3d', 'ilustracion', 'motion', 'vj', 'diseno-web', 'desarrollo-web'];
-export const PROJECTS_PER_DISCIPLINE = 4;
+export const DISCIPLINES = ['motion', 'vj', 'ilustracion', 'desarrollo'];
+export const PROJECTS_PER_DISCIPLINE = 6;
 export const GALLERY_PER_PROJECT = 3;
 
 const BG = '#160a1a';

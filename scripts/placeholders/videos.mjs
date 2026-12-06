@@ -5,7 +5,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../public/placeholders');
-const covers = ['3d', 'ilustracion', 'motion', 'vj', 'diseno-web'].map(d => resolve(root, `projects/${d}-proyecto-1.webp`));
+const covers = ['motion', 'vj', 'ilustracion', 'desarrollo'].map(d => resolve(root, `projects/${d}-proyecto-1.webp`));
 const out = resolve(root, 'about/reel.mp4');
 mkdirSync(dirname(out), { recursive: true });
 

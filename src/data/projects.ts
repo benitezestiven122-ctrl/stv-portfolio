@@ -2,7 +2,7 @@ import type { Locale } from '../lib/shared';
 import type { Project } from '../lib/types';
 import { placeholderCover, placeholderGallery } from './placeholders';
 
-export const PROJECTS_PER_DISCIPLINE = 4;
+export const PROJECTS_PER_DISCIPLINE = 6;
 
 export function placeholderProjects(locale: Locale, discipline: string): Project[] {
   return Array.from({ length: PROJECTS_PER_DISCIPLINE }, (_, i) => {

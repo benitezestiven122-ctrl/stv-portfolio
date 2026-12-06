@@ -22,7 +22,7 @@ const projects = await getProjects(locale, discipline.slug);
 
 <Base locale={locale} title={`${discipline.name} | STV Motions`}>
   <Navbar locale={locale} detail />
-  <main class="stv-discipline" data-group={discipline.group} data-discipline={discipline.slug}>
+  <main class="stv-discipline" data-pattern={discipline.pattern} data-discipline={discipline.slug}>
     <h1>{discipline.name}</h1>
     <p>{discipline.legend}</p>
     <ProjectGrid locale={locale} discipline={discipline.slug} projects={projects} />

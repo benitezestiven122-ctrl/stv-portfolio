@@ -86,7 +86,7 @@ for (const empty of ['name', 'message'] as const) {
 }
 
 test('CTA en detalle de proyecto va a /es/#contacto y aterriza en la seccion', async ({ page }) => {
-  await page.goto('/es/3d/proyecto-1/');
+  await page.goto('/es/motion/proyecto-1/');
   const cta = page.locator('[data-cta="contact"]');
   await expect(cta).toHaveAttribute('href', '/es/#contacto');
   await cta.click();

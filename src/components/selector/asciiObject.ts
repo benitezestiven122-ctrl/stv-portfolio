@@ -19,7 +19,7 @@ export type AsciiObjectHandle = {
   dispose(): void;
 };
 
-const KINDS: PrimitiveKind[] = ['cube', 'pencil', 'reel', 'mixer', 'window', 'braces'];
+const KINDS: PrimitiveKind[] = ['reel', 'mixer', 'pencil', 'braces'];
 const CHARSET = ' .:-=+*#%@';
 const COLOR = '#78c0e0';
 

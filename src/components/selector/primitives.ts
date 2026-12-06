@@ -1,19 +1,17 @@
 import * as THREE from 'three';
 
-export type PrimitiveKind = 'cube' | 'pencil' | 'reel' | 'mixer' | 'window' | 'braces';
+export type PrimitiveKind = 'reel' | 'mixer' | 'pencil' | 'braces';
 
 const BY_SLUG: Record<string, PrimitiveKind> = {
-  '3d': 'cube',
-  ilustracion: 'pencil',
   motion: 'reel',
   vj: 'mixer',
-  'diseno-web': 'window',
-  'desarrollo-web': 'braces',
+  ilustracion: 'pencil',
+  desarrollo: 'braces',
 };
 
-/** Themed stand-in object for a discipline. Unknown slugs get the cube. */
+/** Themed stand-in object for a discipline. Unknown slugs get the reel. */
 export function primitiveFor(slug: string): PrimitiveKind {
-  return BY_SLUG[slug] ?? 'cube';
+  return BY_SLUG[slug] ?? 'reel';
 }
 
 const mat = () => new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, metalness: 0.1, flatShading: true });
@@ -28,9 +26,6 @@ function mesh(g: THREE.BufferGeometry, x = 0, y = 0, z = 0): THREE.Mesh {
 export function buildPrimitive(kind: PrimitiveKind): THREE.Object3D {
   const g = new THREE.Group();
   switch (kind) {
-    case 'cube':
-      g.add(mesh(new THREE.IcosahedronGeometry(1, 0)));
-      break;
     case 'pencil': {
       const body = mesh(new THREE.CylinderGeometry(0.28, 0.28, 1.8, 6));
       const tip = mesh(new THREE.ConeGeometry(0.28, 0.6, 6), 0, -1.2, 0);
@@ -59,12 +54,6 @@ export function buildPrimitive(kind: PrimitiveKind): THREE.Object3D {
       const knob = mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.15, 12), 0, 0.22, -0.4);
       g.add(knob);
       g.rotation.x = 0.5;
-      break;
-    }
-    case 'window': {
-      g.add(mesh(new THREE.BoxGeometry(2, 1.5, 0.12)));
-      g.add(mesh(new THREE.BoxGeometry(2, 0.28, 0.2), 0, 0.64, 0));
-      for (let i = 0; i < 3; i++) g.add(mesh(new THREE.SphereGeometry(0.06, 8, 8), -0.8 + i * 0.18, 0.64, 0.12));
       break;
     }
     case 'braces': {

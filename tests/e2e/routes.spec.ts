@@ -1,11 +1,11 @@
 import { test, expect } from '@playwright/test';
 
-test('disciplina lista 4 cards con titulo y leyenda', async ({ page }) => {
+test('disciplina lista 6 cards con titulo y leyenda', async ({ page }) => {
   await page.goto('/en/vj/');
-  await expect(page.locator('[data-group]')).toHaveCount(1);
+  await expect(page.locator('[data-pattern]')).toHaveCount(1);
   const cards = page.locator('[data-project-card]');
-  await expect(cards).toHaveCount(4);
-  for (let i = 0; i < 4; i++) {
+  await expect(cards).toHaveCount(6);
+  for (let i = 0; i < 6; i++) {
     await expect(cards.nth(i).locator('h2')).not.toBeEmpty();
     await expect(cards.nth(i).locator('p')).not.toBeEmpty();
   }
@@ -22,7 +22,7 @@ test('clic abre el detalle y goBack vuelve a la disciplina', async ({ page }) =>
   await expect(page.locator('[data-cta="contact"]')).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(/\/en\/vj\/$/);
-  await expect(page.locator('[data-project-card]')).toHaveCount(4);
+  await expect(page.locator('[data-project-card]')).toHaveCount(6);
 });
 
 test('detalle directo: sin intro, con CTA y sin errores de consola', async ({ page }) => {
@@ -30,7 +30,7 @@ test('detalle directo: sin intro, con CTA y sin errores de consola', async ({ pa
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text());
   });
-  await page.goto('/es/3d/proyecto-1/');
+  await page.goto('/es/motion/proyecto-1/');
   await expect(page.locator('[data-project-detail]')).toBeVisible();
   await expect(page.locator('[data-cta="contact"]')).toBeVisible();
   await expect(page.locator('canvas')).toHaveCount(0);
@@ -39,13 +39,13 @@ test('detalle directo: sin intro, con CTA y sin errores de consola', async ({ pa
 });
 
 test('selector de idioma en proyecto lleva al mismo proyecto', async ({ page }) => {
-  await page.goto('/es/3d/proyecto-2/');
+  await page.goto('/es/motion/proyecto-2/');
   await page.locator('[data-locale-switch]').click();
-  await expect(page).toHaveURL(/\/en\/3d\/proyecto-2\/$/);
+  await expect(page).toHaveURL(/\/en\/motion\/proyecto-2\/$/);
 });
 
 test('proyecto inexistente da 404', async ({ page }) => {
-  const res = await page.goto('/es/3d/no-existe/');
+  const res = await page.goto('/es/motion/no-existe/');
   expect(res?.status()).toBe(404);
 });
 
@@ -64,7 +64,7 @@ test('menu movil funciona tras navegacion suave (abrir y Escape)', async ({ page
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
 });
 
-for (const path of ['/es/', '/es/3d/', '/es/3d/proyecto-1/']) {
+for (const path of ['/es/', '/es/motion/', '/es/motion/proyecto-1/']) {
   test(`sin overflow horizontal en ${path}`, async ({ page }) => {
     await page.goto(path);
     await page.waitForLoadState('networkidle');
@@ -91,4 +91,9 @@ test('menu movil se cierra tras tocar un enlace', async ({ page }) => {
   await page.locator('[data-mobile-menu] a').last().click();
   await expect(page.locator('[data-mobile-menu]')).toBeHidden();
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('/es/3d/ ya no existe (404)', async ({ page }) => {
+  const res = await page.goto('/es/3d/');
+  expect(res?.status()).toBe(404);
 });

@@ -8,46 +8,45 @@ async function open(page: Page, query = '') {
   await page.locator('section[data-section="disciplines"]').scrollIntoViewIfNeeded();
 }
 
-test('boots with text, then lists 6 options', async ({ page }) => {
+test('boots with text, then lists 4 options', async ({ page }) => {
   await open(page);
   await expect(page.locator(`${ROOT} [data-selector-boot]`)).toBeVisible();
   await expect(page.locator(`${ROOT} [data-selector-boot]`)).not.toBeEmpty();
-  await expect(page.locator(OPTION)).toHaveCount(6, { timeout: 6000 });
+  await expect(page.locator(OPTION)).toHaveCount(4, { timeout: 6000 });
   await expect(page.locator(`${ROOT} [data-selector-boot]`)).toBeHidden();
-  await expect(page.locator(OPTION).first()).toHaveAttribute('href', '/es/3d/');
+  await expect(page.locator(OPTION).first()).toHaveAttribute('href', '/es/motion/');
 });
 
-test('ArrowDown x2 + Enter goes to /es/motion/', async ({ page }) => {
+test('ArrowDown x1 + Enter goes to /es/vj/', async ({ page }) => {
   await open(page);
   await expect(page.locator(`${ROOT} [data-selector-boot]`)).toBeHidden({ timeout: 6000 });
   await page.locator(ROOT).focus();
   await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
-  await page.waitForURL('**/es/motion/');
+  await page.waitForURL('**/es/vj/');
 });
 
 test('highlighted option shows name, legend, stats and skills', async ({ page }) => {
   await open(page);
-  await expect(page.locator(OPTION)).toHaveCount(6, { timeout: 6000 });
+  await expect(page.locator(OPTION)).toHaveCount(4, { timeout: 6000 });
   const detail = page.locator(`${ROOT} [data-selector-detail]`);
   await expect(page.locator(`${OPTION}[aria-current="true"]`)).toHaveCount(1);
-  await expect(detail).toContainText('Modelado 3D');
-  await expect(detail).toContainText('Objetos y escenas en tres dimensiones.');
+  await expect(detail).toContainText('Motion y audiovisual');
+  await expect(detail).toContainText('Piezas en movimiento: 3D, 2D y motion graphics.');
   await expect(detail).toContainText('Blender');
   await expect(detail.locator('[data-selector-stat]').first()).toBeVisible();
   await expect(detail.locator('[data-selector-skill]')).toHaveCount(3);
   await page.locator(OPTION).nth(2).hover();
-  await expect(detail).toContainText('Motion Graphics');
+  await expect(detail).toContainText('Ilustración');
 });
 
 test('tapping an option at 390x844 navigates', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   const page = await ctx.newPage();
   await open(page);
-  await expect(page.locator(OPTION)).toHaveCount(6, { timeout: 6000 });
+  await expect(page.locator(OPTION)).toHaveCount(4, { timeout: 6000 });
   await page.locator(OPTION).nth(3).tap();
-  await page.waitForURL('**/es/vj/');
+  await page.waitForURL('**/es/desarrollo/');
   await ctx.close();
 });
 
@@ -88,7 +87,7 @@ test('without webgl the poster shows and there are no errors', async ({ page }) 
     if (m.type() === 'error') consoleErrors.push(m.text());
   });
   await open(page);
-  await expect(page.locator(OPTION)).toHaveCount(6, { timeout: 6000 });
+  await expect(page.locator(OPTION)).toHaveCount(4, { timeout: 6000 });
   await expect(page.locator(`${ROOT} img[data-selector-poster]`)).toBeVisible();
   await page.waitForTimeout(500);
   expect(errors).toEqual([]);
@@ -155,7 +154,7 @@ test('enlaces de disciplina existen en el HTML sin JS', async ({ browser }) => {
   const ctx = await browser.newContext({ javaScriptEnabled: false });
   const page = await ctx.newPage();
   await page.goto('/es/');
-  expect(await page.locator('a[href="/es/3d/"]').count()).toBeGreaterThan(0);
-  expect(await page.locator('a[data-selector-option]').count()).toBe(6);
+  expect(await page.locator('a[href="/es/motion/"]').count()).toBeGreaterThan(0);
+  expect(await page.locator('a[data-selector-option]').count()).toBe(4);
   await ctx.close();
 });

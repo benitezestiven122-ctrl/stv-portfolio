@@ -15,7 +15,7 @@ describe('i18n UI translations', () => {
   });
 
   test('altLocalePath switches es to en', () => {
-    expect(altLocalePath('/es/3d/proyecto-1', 'en')).toBe('/en/3d/proyecto-1');
+    expect(altLocalePath('/es/motion/proyecto-1', 'en')).toBe('/en/motion/proyecto-1');
   });
 
   test('altLocalePath switches en to es', () => {

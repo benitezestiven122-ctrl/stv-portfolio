@@ -1,6 +1,6 @@
 import type { Locale } from './shared';
 
-export type Group = 'audiovisual' | 'static' | 'web';
+export type Pattern = 'endless' | 'helix' | 'wheel' | 'halo';
 
 export type Media =
   | { kind: 'image'; src: string; alt: string }
@@ -10,7 +10,7 @@ export type Media =
 
 export type Discipline = {
   slug: string;
-  group: Group;
+  pattern: Pattern;
   name: string;
   legend: string;
   stats: { label: string; value: string }[];
