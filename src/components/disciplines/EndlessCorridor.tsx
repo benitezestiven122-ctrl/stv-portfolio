@@ -227,6 +227,8 @@ function Corridor({ items, discipline, ambient, label }: EndlessCorridorProps) {
       data-static={isStatic ? 'true' : undefined}
       data-front-slug={frontItem.slug}
       tabIndex={0}
+      role="group"
+      aria-roledescription="carousel"
       aria-label={label ?? discipline}
       className="corridor"
       style={ambient ? { backgroundImage: `url(${ambient})` } : undefined}
@@ -286,6 +288,7 @@ function Corridor({ items, discipline, ambient, label }: EndlessCorridorProps) {
         href={frontItem.href}
         data-corridor-front
         data-slug={frontItem.slug}
+        aria-live="polite"
         onClick={() => saveFront(discipline, frontItem.slug)}
       >
         <strong>{frontItem.title}</strong>

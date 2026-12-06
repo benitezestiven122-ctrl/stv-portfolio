@@ -155,7 +155,7 @@ describe('DitherHelix', () => {
     const front = container.querySelector<HTMLAnchorElement>('[data-helix-front]')!;
     expect(front.getAttribute('href')).toMatch(/^\/es\/vj\/p-\d+\/$/);
     expect(container.querySelector('[data-helix-count]')!.textContent).toContain(`/ ${String(n).padStart(2, '0')}`);
-    expect(container.querySelectorAll('[role="option"]')).toHaveLength(n);
+    expect(container.querySelectorAll('.helix-sr li')).toHaveLength(n);
     expect(grid().hidden).toBe(true);
   });
 

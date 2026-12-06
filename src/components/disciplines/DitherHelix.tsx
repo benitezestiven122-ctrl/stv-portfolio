@@ -190,9 +190,9 @@ function Helix({
       <style>{css}</style>
       <canvas ref={canvasRef} className="helix-canvas" data-helix-canvas aria-hidden="true" />
       {ambient && <div className="helix-ambient" style={{ backgroundImage: `url(${ambient})` }} aria-hidden="true" />}
-      <ul className="helix-sr" role="listbox" aria-label={label ?? discipline}>
+      <ul className="helix-sr" aria-label={label ?? discipline}>
         {items.map((it, i) => (
-          <li key={it.slug} role="option" aria-selected={i === frontIndex}>
+          <li key={it.slug} aria-current={i === frontIndex ? 'true' : undefined}>
             {it.title}
           </li>
         ))}

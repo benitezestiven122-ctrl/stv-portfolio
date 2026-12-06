@@ -160,13 +160,21 @@ function paintCard(c: HTMLCanvasElement, title: string, img: HTMLImageElement | 
   const bw = W - 20;
   const bh = H - top - foot;
   if (img && img.naturalWidth > 0) {
-    const s = Math.max(bw / img.naturalWidth, bh / img.naturalHeight);
-    const dw = img.naturalWidth * s;
-    const dh = img.naturalHeight * s;
+    const sc = Math.max(bw / img.naturalWidth, bh / img.naturalHeight);
+    const s = Math.min(bw / img.naturalWidth, bh / img.naturalHeight);
     x.save();
     x.beginPath();
     x.rect(10, top, bw, bh);
     x.clip();
+    // fondo: copia cover atenuada para rellenar el hueco
+    const cw = img.naturalWidth * sc;
+    const ch = img.naturalHeight * sc;
+    x.drawImage(img, 10 + (bw - cw) / 2, top + (bh - ch) / 2, cw, ch);
+    x.fillStyle = 'rgba(18,10,22,0.9)';
+    x.fillRect(10, top, bw, bh);
+    // frente: contain, el título horneado en la portada queda completo
+    const dw = img.naturalWidth * s;
+    const dh = img.naturalHeight * s;
     x.drawImage(img, 10 + (bw - dw) / 2, top + (bh - dh) / 2, dw, dh);
     x.restore();
   } else {
@@ -363,6 +371,8 @@ export function createHalo(o: HaloOptions): HaloEngine {
     syncStats();
   };
 
+  let dragging = false;
+  let loaded = false;
   const animating = () => !o.reduced && (clock < T.end || dragging || Math.abs(goal - yaw) > 1e-4);
   const tick = (now: number) => {
     raf = 0;
@@ -390,7 +400,6 @@ export function createHalo(o: HaloOptions): HaloEngine {
   };
 
   // --- input --------------------------------------------------------------------
-  let dragging = false;
   let downX = 0;
   let downY = 0;
   let downAt = 0;
@@ -457,7 +466,6 @@ export function createHalo(o: HaloOptions): HaloEngine {
   const sourceOf: CoverSource[] = covers.map(() => 'title');
   const images: HTMLImageElement[] = [];
   let settled = 0;
-  let loaded = false;
   const markLoaded = () => {
     if (loaded || disposed) return;
     loaded = true;

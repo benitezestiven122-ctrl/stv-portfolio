@@ -317,6 +317,8 @@ function Wheel({ items, discipline, ambient, label }: WorksWheelProps) {
       data-static={isStatic ? 'true' : undefined}
       data-front-slug={frontItem.slug}
       tabIndex={0}
+      role="group"
+      aria-roledescription="carousel"
       aria-label={label ?? discipline}
       className="wheel"
       style={ambient ? { backgroundImage: `url(${ambient})` } : undefined}
@@ -385,6 +387,7 @@ function Wheel({ items, discipline, ambient, label }: WorksWheelProps) {
         href={frontItem.href}
         data-wheel-front
         data-slug={frontItem.slug}
+        aria-live="polite"
         onClick={() => saveFront(discipline, frontItem.slug)}
       >
         <strong>{frontItem.title}</strong>

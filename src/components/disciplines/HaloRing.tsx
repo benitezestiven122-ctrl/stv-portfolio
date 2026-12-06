@@ -191,9 +191,9 @@ function Ring({
       <style>{css}</style>
       {ambient && <div className="halo-ambient" style={{ backgroundImage: `url(${ambient})` }} aria-hidden="true" />}
       <canvas ref={canvasRef} className="halo-canvas" data-halo-canvas aria-hidden="true" />
-      <ul className="halo-sr" role="listbox" aria-label={label ?? discipline}>
+      <ul className="halo-sr" aria-label={label ?? discipline}>
         {items.map((it, i) => (
-          <li key={it.slug} role="option" aria-selected={i === frontIndex}>
+          <li key={it.slug} aria-current={i === frontIndex ? 'true' : undefined}>
             {it.title}
           </li>
         ))}

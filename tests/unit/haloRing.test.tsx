@@ -102,7 +102,7 @@ describe('HaloRing', () => {
     expect(created[0].cell).toBeGreaterThan(0);
     expect(front().getAttribute('href')).toBe('/es/desarrollo/p-1/');
     expect(container.querySelector('[data-halo-count]')!.textContent).toContain(`/ ${String(n).padStart(2, '0')}`);
-    expect(container.querySelectorAll('[role="option"]')).toHaveLength(n);
+    expect(container.querySelectorAll('.halo-sr li')).toHaveLength(n);
     expect(container.querySelector('.halo-ambient')).not.toBeNull();
     expect(grid().hidden).toBe(true);
   });

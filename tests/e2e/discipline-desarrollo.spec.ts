@@ -21,7 +21,7 @@ function collectErrors(page: Page) {
 // three.js uploads a card texture the first time the card is drawn; the intro pops every
 // card in by T.end (3 s), so count only once all covers are on the GPU.
 async function settled(page: Page) {
-  const covers = await page.locator('[data-halo] [role="option"]').count();
+  const covers = await page.locator('[data-halo] .halo-sr li').count();
   await expect.poll(async () => (await stats(page)).textures, { timeout: 10000 }).toBe(covers);
 }
 
