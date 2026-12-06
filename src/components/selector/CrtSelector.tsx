@@ -119,6 +119,9 @@ export default function CrtSelector({ locale, disciplines }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current?.slug]);
 
+  // Touch taps must not re-render on hover/focus: the detail panel resize would move the link under the finger.
+  const touchRef = useRef(false);
+
   const go = (d: Discipline) => window.location.assign(`/${locale}/${d.slug}/`);
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -169,8 +172,9 @@ export default function CrtSelector({ locale, disciplines }: Props) {
                       data-selector-option
                       href={`/${locale}/${d.slug}/`}
                       aria-current={i === index ? 'true' : undefined}
-                      onMouseEnter={() => setIndex(i)}
-                      onFocus={() => setIndex(i)}
+                      onPointerDown={(e) => { touchRef.current = e.pointerType === 'touch'; }}
+                      onPointerEnter={(e) => { if (e.pointerType !== 'touch') setIndex(i); }}
+                      onFocus={() => { if (!touchRef.current) setIndex(i); }}
                     >
                       {d.name}
                     </a>
