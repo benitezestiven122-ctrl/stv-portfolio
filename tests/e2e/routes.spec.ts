@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 
 test('disciplina lista 6 cards con titulo y leyenda', async ({ page }) => {
-  await page.goto('/en/vj/');
+  await page.goto('/en/ilustracion/');
   await expect(page.locator('[data-pattern]')).toHaveCount(1);
   const cards = page.locator('[data-project-card]');
   await expect(cards).toHaveCount(6);
@@ -12,16 +12,16 @@ test('disciplina lista 6 cards con titulo y leyenda', async ({ page }) => {
 });
 
 test('clic abre el detalle y goBack vuelve a la disciplina', async ({ page }) => {
-  await page.goto('/en/vj/');
+  await page.goto('/en/ilustracion/');
   const first = page.locator('[data-project-card] a').first();
   const href = await first.getAttribute('href');
-  expect(href).toMatch(/^\/en\/vj\/[^/]+\/$/);
+  expect(href).toMatch(/^\/en\/ilustracion\/[^/]+\/$/);
   await first.click();
   await expect(page).toHaveURL(new RegExp(`${href}$`));
   await expect(page.locator('[data-project-detail]')).toBeVisible();
   await expect(page.locator('[data-cta="contact"]')).toBeVisible();
   await page.goBack();
-  await expect(page).toHaveURL(/\/en\/vj\/$/);
+  await expect(page).toHaveURL(/\/en\/ilustracion\/$/);
   await expect(page.locator('[data-project-card]')).toHaveCount(6);
 });
 
@@ -51,7 +51,7 @@ test('proyecto inexistente da 404', async ({ page }) => {
 
 test('menu movil funciona tras navegacion suave (abrir y Escape)', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/en/vj/');
+  await page.goto('/en/ilustracion/');
   await page.locator('[data-project-card] a').first().click();
   await expect(page.locator('[data-project-detail]')).toBeVisible();
   const toggle = page.locator('[data-menu-toggle]');

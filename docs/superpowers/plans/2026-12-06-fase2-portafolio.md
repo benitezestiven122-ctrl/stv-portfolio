@@ -103,7 +103,7 @@ Común a las 4:
 - **Tests e2e comunes:** con 1, 4 y 12 items no hay errores de consola; clic/Enter en el item del frente abre su `href`; `goBack()` vuelve y el componente funciona; con WebGL deshabilitado se ve `ProjectGrid`; CTA visible; captura desktop y móvil en `test-results/screens/`; `/parallax-threejs:memcheck` sin fugas tras 3 montajes (solo los WebGL).
 
 - [x] **Task 5 — `motion` / EndlessCorridor** (líneas 1213-1502): las piezas del corredor son las portadas; filtro CRT sobre cada card (scanlines + curvatura leve + aberración); fondo: racks de monitores y cables. Commit `feat: disciplina motion con corredor`.
-- [ ] **Task 6 — `vj` / DitherHelix** (líneas 1796-2982): `cell={DITHER_CELL}`, `accent="#78c0e0"`, sin `brand`; el título del frente usa Sarpanch; fondo: muro de pantallas. Commit `feat: disciplina vj con hélice dither`.
+- [x] **Task 6 — `vj` / DitherHelix** (líneas 1796-2982): `cell={DITHER_CELL}`, `accent="#78c0e0"`, sin `brand`; el título del frente usa Sarpanch; fondo: muro de pantallas. Commit `feat: disciplina vj con hélice dither`.
 - [ ] **Task 7 — `ilustracion` / WorksWheel** (líneas 1-402): card con filtro de fósforo y grano; fondo: mesa de luz / escáner retro. Commit `feat: disciplina ilustración con rueda`.
 - [ ] **Task 8 — `desarrollo` / HaloRing** (líneas 407-1210): cards como ventanas de terminal (barra superior con 3 puntos y título en mono); fondo: terminales y servidores retro. Commit `feat: disciplina desarrollo con anillo`.
 

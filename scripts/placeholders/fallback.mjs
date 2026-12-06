@@ -133,7 +133,7 @@ for (const d of DISCIPLINES) {
   }
 }
 // Ambient backgrounds per discipline (spec 5.5): retrofuturistic props, darkened 40 %.
-// Add one entry per discipline component (motion: monitor racks + cables).
+// Add one entry per discipline component (motion: monitor racks + cables; vj: wall of screens).
 function motionAmbientSvg(w, h, rand) {
   const parts = [];
   const rackW = 230, gap = 70, top = 120, bottom = h - 60;
@@ -163,7 +163,40 @@ function motionAmbientSvg(w, h, rand) {
 <rect width="${w}" height="${h}" fill="${BG}"/>${parts.join('')}
 <rect width="${w}" height="${h}" fill="url(#s)"/><rect width="${w}" height="${h}" fill="url(#v)"/></svg>`);
 }
-const AMBIENT = { motion: motionAmbientSvg };
+// vj: wall of CRT screens (bezels, scanlines, a few lit) on a floor of cables.
+function vjAmbientSvg(w, h, rand) {
+  const parts = [];
+  const cols = 9, rows = 5, pad = 26, left = 60, top = 70;
+  const cw = (w - left * 2 - pad * (cols - 1)) / cols, ch = (h - 220 - pad * (rows - 1)) / rows;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const x = Math.round(left + c * (cw + pad)), y = Math.round(top + r * (ch + pad));
+      const lit = rand() > 0.4;
+      const col = ACCENTS[Math.floor(rand() * ACCENTS.length)];
+      parts.push(`<rect x="${x}" y="${y}" width="${Math.round(cw)}" height="${Math.round(ch)}" rx="12" fill="#0b050d" stroke="#2a1a30" stroke-width="6"/>`);
+      parts.push(`<rect x="${x + 14}" y="${y + 12}" width="${Math.round(cw - 28)}" height="${Math.round(ch - 30)}" rx="18" fill="${lit ? col : '#120a16'}" fill-opacity="${lit ? 0.4 : 1}" stroke="${FG}" stroke-opacity="${lit ? 0.5 : 0.15}" stroke-width="2"/>`);
+      if (lit) {
+        const bars = 2 + Math.floor(rand() * 3);
+        for (let k = 0; k < bars; k++) {
+          parts.push(`<rect x="${x + 28}" y="${Math.round(y + 26 + k * ((ch - 60) / bars))}" width="${Math.round((cw - 56) * (0.3 + rand() * 0.7))}" height="5" fill="${FG}" fill-opacity="0.55"/>`);
+        }
+      }
+      parts.push(`<circle cx="${Math.round(x + cw - 18)}" cy="${Math.round(y + ch - 9)}" r="3" fill="${lit ? FG : '#9c0d38'}"/>`);
+    }
+  }
+  const floor = h - 120;
+  for (let i = 0; i < 12; i++) {
+    const x1 = Math.round(rand() * w), x2 = Math.round(rand() * w);
+    parts.push(`<path d="M${x1} ${floor} Q ${(x1 + x2) / 2} ${h + 60}, ${x2} ${floor}" fill="none" stroke="${i % 4 ? '#2a1a30' : '#192bc2'}" stroke-width="${6 + Math.round(rand() * 8)}" stroke-linecap="round"/>`);
+  }
+  parts.push(`<rect x="0" y="${floor}" width="${w}" height="10" fill="#2a1a30"/>`);
+  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">
+<defs><radialGradient id="v" cx="50%" cy="45%" r="70%"><stop offset="0.3" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.8"/></radialGradient>
+<pattern id="s" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="4" height="2" fill="#000" fill-opacity="0.35"/></pattern></defs>
+<rect width="${w}" height="${h}" fill="${BG}"/>${parts.join('')}
+<rect width="${w}" height="${h}" fill="url(#s)"/><rect width="${w}" height="${h}" fill="url(#v)"/></svg>`);
+}
+const AMBIENT = { motion: motionAmbientSvg, vj: vjAmbientSvg };
 for (const [slug, svg] of Object.entries(AMBIENT)) {
   const file = `ambient/${slug}.webp`;
   const path = resolve(OUT, file);
