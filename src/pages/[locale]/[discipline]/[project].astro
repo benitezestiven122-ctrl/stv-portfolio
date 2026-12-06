@@ -24,6 +24,6 @@ const { locale, project } = Astro.props;
 <Base locale={locale} title={`${project.title} | STV Motions`}>
   <Navbar locale={locale} detail />
   <main>
-    <ProjectDetail project={project} />
+    <ProjectDetail project={project} locale={locale} />
   </main>
 </Base>

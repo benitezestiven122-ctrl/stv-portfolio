@@ -124,3 +124,57 @@ test('/es/3d/ ya no existe (404)', async ({ page }) => {
   const res = await page.goto('/es/3d/');
   expect(res?.status()).toBe(404);
 });
+
+// Task 9: morph gallery on the project detail page (placeholder projects have 3 images).
+const MORPH = '[data-morph-gallery]';
+const MORPH_DETAIL = '/es/motion/proyecto-1/';
+
+test('galería morph: flecha derecha transiciona con canvas y avanza el índice', async ({ page }) => {
+  await page.goto(MORPH_DETAIL);
+  const gallery = page.locator(MORPH);
+  await expect(gallery).toHaveAttribute('data-morph-mode', 'morph');
+  await expect(page.locator('[data-morph-index]')).toHaveText('1 / 3');
+  await page.locator('[data-morph-next]').click();
+  await expect(page.locator('[data-morph-index]')).toHaveText('2 / 3');
+  // The dissolve plays on a canvas over the images; it is removed once the next image shows.
+  await expect(page.locator('[data-morph-canvas]')).toHaveCount(1);
+  await expect(gallery).toHaveAttribute('data-morph-shown', '1');
+  await expect(page.locator('[data-morph-canvas]')).toHaveCount(0);
+  await expect(page.locator(`${MORPH} img[data-morph-slide]`).nth(1)).toHaveAttribute('data-active', '');
+  // No GPU objects left behind (contexts/programs/buffers/textures).
+  const stats = await page.evaluate(() => (window as unknown as { __morphStats: Record<string, number> }).__morphStats);
+  expect(Object.values(stats).every((v) => v === 0)).toBe(true);
+});
+
+test('galería morph: teclado y swipe', async ({ page }) => {
+  await page.goto(MORPH_DETAIL);
+  const gallery = page.locator(MORPH);
+  await expect(gallery).toHaveAttribute('data-morph-mode', 'morph');
+  await gallery.focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.locator('[data-morph-index]')).toHaveText('3 / 3');
+  await expect(gallery).toHaveAttribute('data-morph-shown', '2');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('[data-morph-index]')).toHaveText('1 / 3');
+  await expect(gallery).toHaveAttribute('data-morph-shown', '0');
+  const box = (await page.locator('[data-morph-stage]').boundingBox())!;
+  const y = box.y + box.height * 0.8;
+  await page.mouse.move(box.x + box.width * 0.7, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.3, y, { steps: 5 });
+  await page.mouse.up();
+  await expect(page.locator('[data-morph-index]')).toHaveText('2 / 3');
+});
+
+test('galería morph sin WebGL: fundido simple, sin canvas', async ({ page }) => {
+  await withoutWebGL(page);
+  await page.goto(MORPH_DETAIL);
+  const gallery = page.locator(MORPH);
+  await expect(gallery).toHaveAttribute('data-morph-mode', 'fade');
+  await page.locator('[data-morph-next]').click();
+  await expect(page.locator('[data-morph-index]')).toHaveText('2 / 3');
+  await expect(gallery).toHaveAttribute('data-morph-shown', '1');
+  await expect(page.locator('[data-morph-canvas]')).toHaveCount(0);
+  const transition = await page.locator(`${MORPH} img[data-morph-slide]`).nth(1).evaluate((el) => getComputedStyle(el).transitionProperty);
+  expect(transition).toContain('opacity');
+});

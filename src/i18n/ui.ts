@@ -5,7 +5,7 @@ export type UiKey =
   | 'selector.boot' | 'selector.hint'
   | 'contact.send' | 'contact.ok' | 'contact.error' | 'contact.mailto'
   | 'contact.name' | 'contact.email' | 'contact.message' | 'contact.invalid' | 'contact.sending'
-  | 'project.back'
+  | 'project.back' | 'gallery.label' | 'gallery.prev' | 'gallery.next'
   | 'hook.title' | 'hook.body'
   | 'footer.edit' | 'footer.rights';
 
@@ -28,6 +28,9 @@ const translations: Record<Locale, Record<UiKey, string>> = {
     'contact.invalid': 'Completa nombre, email válido y mensaje',
     'contact.sending': 'Enviando...',
     'project.back': 'Volver',
+    'gallery.label': 'Galería del proyecto',
+    'gallery.prev': 'Imagen anterior',
+    'gallery.next': 'Imagen siguiente',
     'hook.title': 'Creativo multidisciplinario.',
     'footer.edit': 'Editar',
     'footer.rights': 'Todos los derechos reservados.',
@@ -51,6 +54,9 @@ const translations: Record<Locale, Record<UiKey, string>> = {
     'contact.invalid': 'Fill in name, a valid email and message',
     'contact.sending': 'Sending...',
     'project.back': 'Back',
+    'gallery.label': 'Project gallery',
+    'gallery.prev': 'Previous image',
+    'gallery.next': 'Next image',
     'hook.title': 'Multidisciplinary creative.',
     'footer.edit': 'Edit',
     'footer.rights': 'All rights reserved.',

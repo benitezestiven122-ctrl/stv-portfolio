@@ -111,8 +111,8 @@ Común a las 4:
 
 **Files:** Create `src/components/projects/MorphGallery.tsx` (líneas 2985-fin); Modify `ProjectDetail.astro`; Test en `tests/e2e/routes.spec.ts`.
 
-- [ ] Tests: con 2+ imágenes, flecha derecha cambia de imagen con transición y el índice avanza; con 1 imagen no hay controles; sin WebGL hay fundido simple; teclado y swipe funcionan.
-- [ ] Commit `feat: galería morph`.
+- [x] Tests: con 2+ imágenes, flecha derecha cambia de imagen con transición y el índice avanza; con 1 imagen no hay controles; sin WebGL hay fundido simple; teclado y swipe funcionan.
+- [x] Commit `feat: galería morph`.
 
 ### Task 10: Footer con acceso al editor
 

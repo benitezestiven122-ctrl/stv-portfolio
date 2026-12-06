@@ -1,19 +1,35 @@
 ---
 import type { Project } from '../../lib/types';
+import type { Locale } from '../../lib/shared';
+import { t } from '../../i18n/ui';
 import MediaView from './MediaView.astro';
+import MorphGallery from './MorphGallery';
+import { nonSlideMedia, toSlides } from './morph';
 
-interface Props { project: Project; }
-const { project } = Astro.props;
-const items = [...(project.video ? [project.video] : []), ...project.gallery];
+interface Props { project: Project; locale: Locale; }
+const { project, locale } = Astro.props;
+// Images (and model posters) go to the morph gallery; video/YouTube keep MediaView.
+const slides = toSlides(project);
+const videos = [
+  ...(project.video ? [{ media: project.video, key: `${project.discipline}-${project.slug}-video` }] : []),
+  ...nonSlideMedia(project).map(({ media, i }) => ({ media, key: `${project.discipline}-${project.slug}-${i + 1}` })),
+];
+const labels = { gallery: t(locale, 'gallery.label'), prev: t(locale, 'gallery.prev'), next: t(locale, 'gallery.next') };
 ---
 
 <article data-project-detail class="stv-detail">
   <h1>{project.title}</h1>
   <p>{project.legend}</p>
   <div class="stv-detail__gallery">
-    {items.map((m, i) => (
-      <figure><MediaView media={m} fallbackKey={`${project.discipline}-${project.slug}-${i + 1}`} fallbackCategory="gallery" modelKey={project.discipline} alt={`${project.title} ${i + 1}`} /></figure>
+    {videos.map(({ media, key }) => (
+      <figure><MediaView media={media} fallbackKey={key} fallbackCategory="gallery" modelKey={project.discipline} alt={project.title} /></figure>
     ))}
+    {slides.length > 0 && <MorphGallery client:visible slides={slides} labels={labels} />}
+    {slides.length > 1 && (
+      <noscript>
+        {slides.slice(1).map((s) => <figure><img src={s.src} alt={s.alt} loading="lazy" class="stv-detail__still" /></figure>)}
+      </noscript>
+    )}
   </div>
   {project.links.length > 0 && (
     <ul>{project.links.map((l) => <li><a href={l.href}>{l.label}</a></li>)}</ul>
@@ -24,4 +40,33 @@ const items = [...(project.video ? [project.video] : []), ...project.gallery];
   .stv-detail { max-width: 64rem; margin: 0 auto; padding: 6rem 1.5rem 7rem; }
   .stv-detail__gallery { display: grid; gap: 1rem; margin-top: 1.5rem; }
   figure { margin: 0; }
+  .stv-detail__still { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; }
+
+  /* MorphGallery (React island: styles are global, scoped by .stv-morph). */
+  :global(.stv-morph) { outline: none; }
+  :global(.stv-morph:focus-visible .stv-morph__stage) { outline: 2px solid #78c0e0; outline-offset: 3px; }
+  :global(.stv-morph__stage) {
+    position: relative; overflow: hidden; aspect-ratio: 16 / 9;
+    background: #160a1a; touch-action: pan-y; user-select: none;
+  }
+  :global(.stv-morph__img) {
+    position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block;
+    opacity: 0;
+  }
+  :global(.stv-morph__img[data-active]) { opacity: 1; }
+  :global(.stv-morph[data-morph-mode='fade'] .stv-morph__img) { transition: opacity 0.6s ease; }
+  :global(.stv-morph__layer), :global(.stv-morph__canvas) { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  :global(.stv-morph__canvas) { display: block; }
+  :global(.stv-morph__arrow) {
+    position: absolute; top: 50%; transform: translateY(-50%); z-index: 1;
+    width: 2.75rem; height: 2.75rem; display: grid; place-items: center;
+    border: 1px solid rgba(120, 192, 224, 0.5); border-radius: 50%;
+    background: rgba(22, 10, 26, 0.6); color: #78c0e0;
+    font: 1.75rem/1 ui-monospace, monospace; cursor: pointer;
+  }
+  :global(.stv-morph__arrow:hover) { background: rgba(120, 192, 224, 0.2); }
+  :global(.stv-morph__arrow:focus-visible) { outline: 2px solid #78c0e0; outline-offset: 2px; }
+  :global(.stv-morph__arrow--prev) { left: 0.75rem; }
+  :global(.stv-morph__arrow--next) { right: 0.75rem; }
+  :global(.stv-morph__count) { margin: 0.5rem 0 0; font: 0.875rem ui-monospace, monospace; text-align: right; opacity: 0.8; }
 </style>
