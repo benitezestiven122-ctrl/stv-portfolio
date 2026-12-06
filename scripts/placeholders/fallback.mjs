@@ -196,7 +196,50 @@ function vjAmbientSvg(w, h, rand) {
 <rect width="${w}" height="${h}" fill="${BG}"/>${parts.join('')}
 <rect width="${w}" height="${h}" fill="url(#s)"/><rect width="${w}" height="${h}" fill="url(#v)"/></svg>`);
 }
-const AMBIENT = { motion: motionAmbientSvg, vj: vjAmbientSvg };
+// ilustracion: light table with pinned sketch sheets (left) and a retro flatbed scanner (right).
+function ilustracionAmbientSvg(w, h, rand) {
+  const parts = [];
+  // Desk.
+  parts.push(`<rect x="0" y="${h - 260}" width="${w}" height="260" fill="#0b050d"/>`);
+  parts.push(`<rect x="0" y="${h - 262}" width="${w}" height="6" fill="#2a1a30"/>`);
+  // Light table: slanted glowing panel on legs.
+  const tx = 120, ty = 170, tw = 980, th = 560;
+  parts.push(`<rect x="${tx - 24}" y="${ty - 24}" width="${tw + 48}" height="${th + 48}" rx="18" fill="#120a16" stroke="#2a1a30" stroke-width="8"/>`);
+  parts.push(`<rect x="${tx}" y="${ty}" width="${tw}" height="${th}" rx="8" fill="url(#lt)"/>`);
+  for (let i = 0; i < 6; i++) {
+    const sw = 220 + Math.round(rand() * 120), sh = Math.round(sw * 1.3);
+    const sx = Math.round(tx + 30 + rand() * (tw - sw - 60)), sy = Math.round(ty + 20 + rand() * (th - sh - 30));
+    const rot = Math.round((rand() - 0.5) * 16);
+    parts.push(`<g transform="rotate(${rot} ${sx + sw / 2} ${sy + sh / 2})"><rect x="${sx}" y="${sy}" width="${sw}" height="${Math.min(sh, th - 40)}" fill="${FG}" fill-opacity="0.16" stroke="${FG}" stroke-opacity="0.5" stroke-width="2"/>`);
+    for (let k = 0; k < 5; k++) {
+      const y0 = sy + 30 + k * 40, x0 = sx + 20, x1 = sx + sw - 20;
+      parts.push(`<path d="M${x0} ${y0} Q ${Math.round((x0 + x1) / 2)} ${Math.round(y0 - 30 + rand() * 60)}, ${x1} ${Math.round(y0 + rand() * 20)}" fill="none" stroke="#0b050d" stroke-opacity="0.55" stroke-width="3"/>`);
+    }
+    parts.push(`<circle cx="${sx + sw / 2}" cy="${sy + 8}" r="6" fill="#9c0d38"/></g>`);
+  }
+  parts.push(`<rect x="${tx + 60}" y="${ty + th + 24}" width="18" height="${h - 262 - ty - th - 24}" fill="#2a1a30"/>`);
+  parts.push(`<rect x="${tx + tw - 78}" y="${ty + th + 24}" width="18" height="${h - 262 - ty - th - 24}" fill="#2a1a30"/>`);
+  // Flatbed scanner: body, open lid, lit scan bar.
+  const sx = 1260, sy = h - 420, sw = 560, sh = 150;
+  parts.push(`<path d="M${sx + 20} ${sy} L${sx + 60} ${sy - 300} L${sx + sw - 20} ${sy - 300} L${sx + sw - 40} ${sy}" fill="#120a16" stroke="#2a1a30" stroke-width="6"/>`);
+  parts.push(`<rect x="${sx}" y="${sy}" width="${sw}" height="${sh}" rx="14" fill="#120a16" stroke="#2a1a30" stroke-width="6"/>`);
+  parts.push(`<rect x="${sx + 24}" y="${sy + 16}" width="${sw - 48}" height="36" rx="4" fill="#0b050d" stroke="${FG}" stroke-opacity="0.35" stroke-width="2"/>`);
+  parts.push(`<rect x="${sx + 24 + Math.round(rand() * (sw - 80))}" y="${sy + 14}" width="14" height="40" fill="${FG}" fill-opacity="0.9"/>`);
+  parts.push(`<rect x="${sx + 24}" y="${sy + 70}" width="140" height="16" rx="3" fill="#192bc2" fill-opacity="0.6"/>`);
+  for (let k = 0; k < 3; k++) parts.push(`<circle cx="${sx + sw - 50 - k * 34}" cy="${sy + 100}" r="9" fill="${k ? '#2a1a30' : '#9c0d38'}"/>`);
+  // Cables on the desk.
+  for (let i = 0; i < 6; i++) {
+    const x1 = Math.round(rand() * w), x2 = Math.round(rand() * w), y = h - 200 + Math.round(rand() * 120);
+    parts.push(`<path d="M${x1} ${y} Q ${(x1 + x2) / 2} ${h + 20}, ${x2} ${y}" fill="none" stroke="${i % 3 ? '#2a1a30' : '#192bc2'}" stroke-width="${6 + Math.round(rand() * 6)}" stroke-linecap="round"/>`);
+  }
+  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">
+<defs><linearGradient id="lt" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${FG}" stop-opacity="0.55"/><stop offset="1" stop-color="#449dd1" stop-opacity="0.3"/></linearGradient>
+<radialGradient id="v" cx="40%" cy="40%" r="75%"><stop offset="0.3" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.8"/></radialGradient>
+<pattern id="s" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="4" height="2" fill="#000" fill-opacity="0.35"/></pattern></defs>
+<rect width="${w}" height="${h}" fill="${BG}"/>${parts.join('')}
+<rect width="${w}" height="${h}" fill="url(#s)"/><rect width="${w}" height="${h}" fill="url(#v)"/></svg>`);
+}
+const AMBIENT = { motion: motionAmbientSvg, vj: vjAmbientSvg, ilustracion: ilustracionAmbientSvg };
 for (const [slug, svg] of Object.entries(AMBIENT)) {
   const file = `ambient/${slug}.webp`;
   const path = resolve(OUT, file);

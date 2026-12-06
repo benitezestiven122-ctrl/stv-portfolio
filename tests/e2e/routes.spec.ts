@@ -1,9 +1,26 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 
-test('disciplina lista 6 cards con titulo y leyenda', async ({ page }) => {
-  await page.goto('/en/ilustracion/');
+// Every discipline has its own component; ProjectGrid is what a visitor sees when it
+// cannot run (no WebGL / weak GPU, render failure, or no JS via <noscript>). These tests
+// exercise ProjectGrid through that fallback path, on a discipline that has a component.
+async function withoutWebGL(page: Page) {
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...rest: unknown[]) {
+      if (type.startsWith('webgl') || type === 'experimental-webgl') return null;
+      return (original as (...a: unknown[]) => unknown).call(this, type, ...rest);
+    } as typeof original;
+  });
+}
+
+const GRID_CARDS = '[data-discipline-grid] [data-project-card]';
+
+test('fallback: disciplina lista 6 cards con titulo y leyenda', async ({ page }) => {
+  await withoutWebGL(page);
+  await page.goto('/en/motion/');
   await expect(page.locator('[data-pattern]')).toHaveCount(1);
-  const cards = page.locator('[data-project-card]');
+  await expect(page.locator('[data-discipline-grid]')).toBeVisible();
+  const cards = page.locator(GRID_CARDS);
   await expect(cards).toHaveCount(6);
   for (let i = 0; i < 6; i++) {
     await expect(cards.nth(i).locator('h2')).not.toBeEmpty();
@@ -11,18 +28,27 @@ test('disciplina lista 6 cards con titulo y leyenda', async ({ page }) => {
   }
 });
 
-test('clic abre el detalle y goBack vuelve a la disciplina', async ({ page }) => {
-  await page.goto('/en/ilustracion/');
-  const first = page.locator('[data-project-card] a').first();
+test('fallback: clic abre el detalle y goBack vuelve a la disciplina', async ({ page }) => {
+  await withoutWebGL(page);
+  await page.goto('/en/motion/');
+  const first = page.locator(`${GRID_CARDS} a`).first();
   const href = await first.getAttribute('href');
-  expect(href).toMatch(/^\/en\/ilustracion\/[^/]+\/$/);
+  expect(href).toMatch(/^\/en\/motion\/[^/]+\/$/);
   await first.click();
   await expect(page).toHaveURL(new RegExp(`${href}$`));
   await expect(page.locator('[data-project-detail]')).toBeVisible();
   await expect(page.locator('[data-cta="contact"]')).toBeVisible();
   await page.goBack();
-  await expect(page).toHaveURL(/\/en\/ilustracion\/$/);
-  await expect(page.locator('[data-project-card]')).toHaveCount(6);
+  await expect(page).toHaveURL(/\/en\/motion\/$/);
+  await expect(page.locator(GRID_CARDS)).toHaveCount(6);
+});
+
+test('sin JS: ProjectGrid llega en el HTML (<noscript>)', async ({ browser }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const page = await context.newPage();
+  await page.goto('/en/ilustracion/');
+  await expect(page.locator('[data-project-card]:visible')).toHaveCount(6);
+  await context.close();
 });
 
 test('detalle directo: sin intro, con CTA y sin errores de consola', async ({ page }) => {
@@ -50,9 +76,10 @@ test('proyecto inexistente da 404', async ({ page }) => {
 });
 
 test('menu movil funciona tras navegacion suave (abrir y Escape)', async ({ page }) => {
+  await withoutWebGL(page); // soft navigation from a ProjectGrid card (fallback path)
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/en/ilustracion/');
-  await page.locator('[data-project-card] a').first().click();
+  await page.goto('/en/motion/');
+  await page.locator(`${GRID_CARDS} a`).first().click();
   await expect(page.locator('[data-project-detail]')).toBeVisible();
   const toggle = page.locator('[data-menu-toggle]');
   const menu = page.locator('[data-mobile-menu]');

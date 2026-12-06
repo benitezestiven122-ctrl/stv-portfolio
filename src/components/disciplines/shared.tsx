@@ -1,4 +1,4 @@
-import { Component, type ReactNode } from 'react';
+import { Component, type ReactNode, type SyntheticEvent } from 'react';
 
 // Shared by every discipline component. The page renders <ProjectGrid> inside
 // [data-discipline-grid] (hidden) and inside <noscript>; components reveal it on failure.
@@ -52,4 +52,13 @@ export class GridFallbackBoundary extends Component<{ children: ReactNode }, { f
   render() {
     return this.state.failed ? null : this.props.children;
   }
+}
+
+/** <img onError>: swap to the same-origin placeholder, then hide the img so the
+ *  CRT card + title underneath stays visible (never a black card). */
+export function onImgError(e: SyntheticEvent<HTMLImageElement>): void {
+  const img = e.currentTarget;
+  const fallback = img.dataset.fallback ?? '';
+  if (fallback && img.getAttribute('src') !== fallback) img.setAttribute('src', fallback);
+  else img.hidden = true;
 }

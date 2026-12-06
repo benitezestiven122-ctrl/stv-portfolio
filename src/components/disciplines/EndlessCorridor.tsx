@@ -1,6 +1,6 @@
 // `motion` discipline: endless corridor of project covers (adapted from 21st "Endless").
 // DOM + CSS 3D + one gsap clock tween. No WebGL; dither edges on a 2D canvas.
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type SyntheticEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { gsap } from 'gsap';
 import { cn } from '@/lib/utils';
 import { detectQuality } from '@/lib/quality';
@@ -9,7 +9,7 @@ import type { Quality } from '@/lib/shared';
 import { paintDitherEdges } from '@/lib/dither/ditherEdge';
 import { DITHER_PAGE, ditherCell } from '@/lib/dither/constants';
 import type { DisciplineItem } from './items';
-import { GridFallbackBoundary, hasWebGL, loadFront, revealGrid, saveFront } from './shared';
+import { GridFallbackBoundary, hasWebGL, loadFront, onImgError, revealGrid, saveFront } from './shared';
 import { corridorSlots, frontSlot, loopDuration, opacityForProgress, slotProgress, timeForFront } from './corridor';
 
 export interface EndlessCorridorProps {
@@ -58,13 +58,6 @@ function layout(width: number) {
   const mobile = width < 768;
   const planeW = mobile ? Math.min(width * 0.42, 240) : Math.min(width * 0.32, 520);
   return { planeW, planeH: planeW * (10 / 16), offsetX: width * (mobile ? 0.3 : 0.33) };
-}
-
-function onImgError(e: SyntheticEvent<HTMLImageElement>) {
-  const img = e.currentTarget;
-  const fallback = img.dataset.fallback ?? '';
-  if (fallback && img.getAttribute('src') !== fallback) img.setAttribute('src', fallback);
-  else img.hidden = true; // CRT card + title stays visible: never black
 }
 
 export default function EndlessCorridor(props: EndlessCorridorProps) {
