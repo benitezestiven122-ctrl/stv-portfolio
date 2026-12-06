@@ -46,3 +46,31 @@ test('sin JS los links navegan normal', async ({ browser }) => {
   await expect(page).toHaveURL(/\/es\/$/);
   await ctx.close();
 });
+
+test('si after-swap nunca llega, el overlay se oculta solo y no bloquea', async ({ page }) => {
+  await page.goto('/es/vj/');
+  const overlay = page.locator('[data-dither-transition]');
+  await expect(overlay).toHaveCount(1);
+  await page.evaluate(() => {
+    const e = new Event('astro:before-preparation') as Event & { loader: () => Promise<void> };
+    e.loader = () => new Promise(() => {});
+    document.dispatchEvent(e);
+  });
+  await expect(overlay).toHaveAttribute('data-active', 'true');
+  await expect(overlay).toHaveCSS('pointer-events', 'none');
+  await expect(overlay).not.toHaveAttribute('data-active', 'true', { timeout: 6000 });
+});
+
+test('pageshow persisted reinicia el overlay', async ({ page }) => {
+  await page.goto('/es/vj/');
+  const overlay = page.locator('[data-dither-transition]');
+  await expect(overlay).toHaveCount(1);
+  await page.evaluate(() => {
+    const e = new Event('astro:before-preparation') as Event & { loader: () => Promise<void> };
+    e.loader = () => new Promise(() => {});
+    document.dispatchEvent(e);
+  });
+  await expect(overlay).toHaveAttribute('data-active', 'true');
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+  await expect(overlay).not.toHaveAttribute('data-active', 'true', { timeout: 500 });
+});

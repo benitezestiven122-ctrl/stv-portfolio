@@ -1,8 +1,13 @@
 /** GLSL helper chain: `float bayer8(vec2)` returns a threshold in [0,1). */
+/** Include-guarded (STV_BAYER8) so it can be concatenated more than once. */
+export const BAYER8_GUARD = 'STV_BAYER8';
 export const BAYER8_GLSL = /* glsl */ `
+#ifndef STV_BAYER8
+#define STV_BAYER8
 float bayer2(vec2 a) { a = floor(a); return fract(a.x / 2.0 + a.y * a.y * 0.75); }
 #define bayer4(a) (bayer2(0.5 * (a)) * 0.25 + bayer2(a))
 #define bayer8(a) (bayer4(0.5 * (a)) * 0.25 + bayer2(a))
+#endif
 `;
 
 /**

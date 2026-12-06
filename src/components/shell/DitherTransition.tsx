@@ -1,7 +1,9 @@
 import { useEffect, useRef } from 'react';
 import { bayer8 } from '../../lib/dither/bayer.glsl';
+import { ditherGrid } from '../../lib/dither/ditherEdge';
 import { DITHER_CELL, DITHER_CELL_LOW, DITHER_PAGE } from '../../lib/dither/constants';
 
+const SAFETY_MS = 3000;
 const COVER_MS = 350;
 const REVEAL_MS = 450;
 
@@ -28,9 +30,8 @@ export default function DitherTransition() {
         : DITHER_CELL;
 
     const size = () => {
-      const c = cell() * 1; // cell in CSS px ~ device px of the effect
-      const cols = Math.ceil(window.innerWidth / c);
-      const rows = Math.ceil(window.innerHeight / c);
+      // cell is in device px: grid over the device-pixel viewport, CSS-scaled up.
+      const { cols, rows } = ditherGrid(window.innerWidth, window.innerHeight, window.devicePixelRatio || 1, cell());
       if (canvas.width !== cols || canvas.height !== rows) {
         canvas.width = cols;
         canvas.height = rows;
@@ -70,12 +71,30 @@ export default function DitherTransition() {
       });
     };
 
+    let safety = 0;
+    const reset = () => {
+      window.clearTimeout(safety);
+      token++;
+      cancelAnimationFrame(raf);
+      delete canvas.dataset.active;
+    };
+
     const onBefore = (e: Event) => {
       if (reduced()) return;
       const ev = e as Event & { loader: () => Promise<void> };
       size();
       canvas.dataset.active = 'true';
       const covered = run(0, 1, COVER_MS);
+      window.clearTimeout(safety);
+      // If after-swap never fires (aborted nav, error), dissolve and hide anyway.
+      safety = window.setTimeout(() => {
+        if (canvas.dataset.active !== 'true') return;
+        draw(1);
+        const my = token + 1;
+        void run(1, 0, REVEAL_MS).then(() => {
+          if (my === token) delete canvas.dataset.active;
+        });
+      }, SAFETY_MS);
       const original = ev.loader;
       ev.loader = async () => {
         await Promise.all([original(), covered]);
@@ -83,6 +102,7 @@ export default function DitherTransition() {
     };
 
     const onAfterSwap = () => {
+      window.clearTimeout(safety);
       if (canvas.dataset.active !== 'true') return;
       size();
       draw(1);
@@ -93,11 +113,17 @@ export default function DitherTransition() {
       });
     };
 
+    const onPageShow = (e: PageTransitionEvent) => {
+      if (e.persisted) reset();
+    };
+    window.addEventListener('pageshow', onPageShow);
     document.addEventListener('astro:before-preparation', onBefore);
     document.addEventListener('astro:after-swap', onAfterSwap);
     return () => {
       document.removeEventListener('astro:before-preparation', onBefore);
       document.removeEventListener('astro:after-swap', onAfterSwap);
+      window.removeEventListener('pageshow', onPageShow);
+      window.clearTimeout(safety);
       cancelAnimationFrame(raf);
     };
   }, []);

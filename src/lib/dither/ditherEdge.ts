@@ -1,5 +1,5 @@
 import { DITHER_CELL, DITHER_PAGE } from './constants';
-import { BAYER8_GLSL, bayer8 } from './bayer.glsl';
+import { BAYER8_GLSL, BAYER8_GUARD, bayer8 } from './bayer.glsl';
 
 export const DITHER_EDGE_BAND = 0.18;
 
@@ -31,7 +31,7 @@ export function applyDitherEdge(fragmentSource: string, opts: { band?: number } 
   const decl = `
 uniform float uDitherCell;
 uniform vec2 uDitherRes;
-${BAYER8_GLSL}
+${fragmentSource.includes(BAYER8_GUARD) ? '' : BAYER8_GLSL}
 `;
   const wrapper = `
 void main() {
@@ -60,9 +60,22 @@ export interface DitherEdgeCanvasOpts {
 }
 
 /**
+ * Grid for a dither canvas. `cell` is in DEVICE pixels; css sizes are CSS px.
+ * Returns the canvas pixel grid (one canvas px per dither cell).
+ */
+export function ditherGrid(cssW: number, cssH: number, dpr: number, cell: number) {
+  return {
+    cols: Math.max(1, Math.ceil((cssW * dpr) / cell)),
+    rows: Math.max(1, Math.ceil((cssH * dpr) / cell)),
+  };
+}
+
+/**
  * Canvas2D equivalent for DOM components: paints top/bottom page-colour dither
  * into `canvas` (transparent elsewhere). Place it as an overlay with
- * `pointer-events: none`. Size the canvas via CSS; call again on resize.
+ * `pointer-events: none`, CSS-sized to the element. UNITS: `width`/`height`
+ * and `opts.cell` are in DEVICE pixels (pass cssSize * devicePixelRatio),
+ * matching the shader edge. Call again on resize.
  */
 export function paintDitherEdges(
   canvas: HTMLCanvasElement,

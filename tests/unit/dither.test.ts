@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { bayer8, quantise, BAYER8_GLSL } from '../../src/lib/dither/bayer.glsl';
+import { bayer8, quantise, BAYER8_GLSL, BAYER8_GUARD } from '../../src/lib/dither/bayer.glsl';
 import { DITHER_CELL, DITHER_CELL_LOW, DITHER_PAGE, DITHER_LIT } from '../../src/lib/dither/constants';
-import { applyDitherEdge, edgeCoverage } from '../../src/lib/dither/ditherEdge';
+import { applyDitherEdge, edgeCoverage, ditherGrid } from '../../src/lib/dither/ditherEdge';
 
 describe('dither', () => {
   it('bayer8: 64 unique thresholds in [0,1)', () => {
@@ -42,5 +42,18 @@ describe('dither', () => {
     const b = applyDitherEdge('void main(){ gl_FragColor=vec4(1.); }', { band: 0.3 });
     expect(b).toContain('gl_FragColor = vec4(vec3(');
     expect(b).toContain('0.3000');
+  });
+  it('ditherGrid converts CSS px to device-px cells', () => {
+    expect(ditherGrid(1000, 500, 1, 3)).toEqual({ cols: 334, rows: 167 });
+    expect(ditherGrid(1000, 500, 2, 3)).toEqual({ cols: 667, rows: 334 });
+    expect(ditherGrid(390, 844, 3, 2.5)).toEqual({ cols: 468, rows: 1013 });
+  });
+  it('bayer helpers are include-guarded; double inclusion gives one definition', () => {
+    expect(BAYER8_GLSL).toContain('#ifndef ' + BAYER8_GUARD);
+    expect(BAYER8_GLSL).toContain('#endif');
+    const src = '#version 300 es\nprecision highp float;\nout vec4 o;\n' + BAYER8_GLSL + '\nvoid main(){ o=vec4(bayer8(gl_FragCoord.xy)); }';
+    const out = applyDitherEdge(src);
+    expect(out.match(/float bayer2\(/g)).toHaveLength(1);
+    expect(out.match(/#define bayer8/g)).toHaveLength(1);
   });
 });
