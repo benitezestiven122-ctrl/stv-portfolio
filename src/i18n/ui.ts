@@ -6,7 +6,8 @@ export type UiKey =
   | 'contact.send' | 'contact.ok' | 'contact.error' | 'contact.mailto'
   | 'contact.name' | 'contact.email' | 'contact.message' | 'contact.invalid' | 'contact.sending'
   | 'project.back'
-  | 'hook.title' | 'hook.body';
+  | 'hook.title' | 'hook.body'
+  | 'footer.edit' | 'footer.rights';
 
 const translations: Record<Locale, Record<UiKey, string>> = {
   es: {
@@ -28,6 +29,8 @@ const translations: Record<Locale, Record<UiKey, string>> = {
     'contact.sending': 'Enviando...',
     'project.back': 'Volver',
     'hook.title': 'Creativo multidisciplinario.',
+    'footer.edit': 'Editar',
+    'footer.rights': 'Todos los derechos reservados.',
     'hook.body': 'Combino software y técnicas análogas para crear productos, servicios y experiencias únicas, a la medida y de calidad profesional.'
   },
   en: {
@@ -49,6 +52,8 @@ const translations: Record<Locale, Record<UiKey, string>> = {
     'contact.sending': 'Sending...',
     'project.back': 'Back',
     'hook.title': 'Multidisciplinary creative.',
+    'footer.edit': 'Edit',
+    'footer.rights': 'All rights reserved.',
     'hook.body': 'I combine software and analog techniques to create unique products, services and experiences — tailored and professional-grade.'
   }
 };

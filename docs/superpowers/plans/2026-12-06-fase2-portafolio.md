@@ -118,9 +118,9 @@ Común a las 4:
 
 **Files:** Create `src/components/shell/Footer.astro`; Modify `Base.astro`, `src/i18n/ui.ts` (`footer.edit`, `footer.rights`), `.env.example` (`PUBLIC_STUDIO_URL`), `docs/DEPLOY.md`.
 
-- [ ] Tests e2e: el footer está en todas las páginas; muestra email, redes, LinkedIn y Workana (de `Site.contact`); el link "Editar / Edit" apunta a `PUBLIC_STUDIO_URL` con `rel="nofollow noopener"` y `target="_blank"`; si la variable falta, el link no se renderiza.
-- [ ] `docs/DEPLOY.md`: añadir "Sanity Studio": `cd studio && npx sanity login && npx sanity deploy` (elige nombre → `https://<nombre>.sanity.studio`), poner esa URL en `PUBLIC_STUDIO_URL`, y en manage.sanity.io > API > CORS origins añadir el dominio final y `http://localhost:4321`.
-- [ ] Commit `feat: footer con acceso a Sanity Studio`.
+- [x] Tests e2e: el footer está en todas las páginas; muestra email, redes, LinkedIn y Workana (de `Site.contact`); el link "Editar / Edit" apunta a `PUBLIC_STUDIO_URL` con `rel="nofollow noopener"` y `target="_blank"`; si la variable falta, el link no se renderiza.
+- [x] `docs/DEPLOY.md`: añadir "Sanity Studio": `cd studio && npx sanity login && npx sanity deploy` (elige nombre → `https://<nombre>.sanity.studio`), poner esa URL en `PUBLIC_STUDIO_URL`, y en manage.sanity.io > API > CORS origins añadir el dominio final y `http://localhost:4321`.
+- [x] Commit `feat: footer con acceso a Sanity Studio`.
 
 ### Task 11: Dominio propio
 

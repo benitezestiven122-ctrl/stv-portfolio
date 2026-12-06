@@ -1,0 +1,56 @@
+---
+import { t } from '../../i18n/ui';
+import { getSite } from '../../lib/content';
+import type { Locale } from '../../lib/shared';
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const { contact } = await getSite(locale);
+const studioUrl = (import.meta.env.PUBLIC_STUDIO_URL ?? '').trim();
+---
+
+<footer class="stv-footer" data-footer>
+  <ul class="stv-footer__links">
+    {contact.email && (
+      <li><a href={`mailto:${contact.email}`} data-footer-link="email">{contact.email}</a></li>
+    )}
+    {contact.links.map((l) => (
+      <li><a href={l.href} target="_blank" rel="noopener noreferrer" data-footer-link="social">{l.label}</a></li>
+    ))}
+  </ul>
+  <p class="stv-footer__meta">
+    <span>&copy; {new Date().getFullYear()} STV Motions. {t(locale, 'footer.rights')}</span>
+    {studioUrl && (
+      <a href={studioUrl} target="_blank" rel="nofollow noopener" data-footer-edit>{t(locale, 'footer.edit')}</a>
+    )}
+  </p>
+</footer>
+
+<style>
+  .stv-footer {
+    padding: 2rem 2rem 6rem;
+    border-top: 1px solid color-mix(in srgb, var(--stv-sky) 25%, transparent);
+    font-size: 0.875rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    background-color: var(--stv-coffee);
+    color: var(--stv-sky);
+    position: relative;
+    z-index: 1;
+  }
+  .stv-footer__links, .stv-footer__meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.5rem;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    align-items: center;
+  }
+  .stv-footer a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+  .stv-footer a:hover, .stv-footer a:focus-visible { text-decoration-thickness: 2px; }
+</style>
