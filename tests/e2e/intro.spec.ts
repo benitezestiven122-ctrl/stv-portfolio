@@ -2,10 +2,36 @@ import { test, expect, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 
 const CANVAS = 'canvas[data-scene="intro"]';
+/** Cold start under 4 parallel workers (preview server + WebGL) can exceed 8s; budget is for load, not perf. */
+const READY_MS = 25_000;
 
 async function ready(page: Page) {
   await page.goto('/es/');
-  await expect(page.locator(CANVAS)).toHaveAttribute('data-ready', 'true', { timeout: 8000 });
+  await expect(page.locator(CANVAS)).toHaveAttribute('data-ready', 'true', { timeout: READY_MS });
+}
+
+/** Wait for n rendered frames (rAF ticks) instead of wall-clock time. */
+async function frames(page: Page, n: number) {
+  await page.evaluate(
+    (count) =>
+      new Promise<void>((resolve) => {
+        let i = 0;
+        const tick = () => (++i >= count ? resolve() : requestAnimationFrame(tick));
+        requestAnimationFrame(tick);
+      }),
+    n,
+  );
+}
+
+/** Jump to the end state of the travelling (deterministic under CPU/GPU load) and let frames render. */
+async function skipToEnd(page: Page) {
+  await page.waitForFunction(() => !!(window as unknown as { __intro?: unknown }).__intro);
+  await page.evaluate(async () => {
+    const d = (window as unknown as { __intro: { skip(): void; done: Promise<void> } }).__intro;
+    d.skip();
+    await d.done;
+  });
+  await frames(page, 3);
 }
 
 /** Capture the canvas as a data URL by drawing it into a 2D canvas right after a frame. */
@@ -25,13 +51,14 @@ async function grab(page: Page): Promise<string> {
   );
 }
 
-test('intro canvas gets ready under 8s', async ({ page }) => {
+test('intro canvas gets ready within the load budget', async ({ page }) => {
   await ready(page);
 });
 
 test('intro canvas has pixel variance', async ({ page }) => {
-  await ready(page);
-  await page.waitForTimeout(4500);
+  await page.goto('/es/?introDebug');
+  await expect(page.locator(CANVAS)).toHaveAttribute('data-ready', 'true', { timeout: READY_MS });
+  await skipToEnd(page);
   const v = await page.evaluate(() => {
     const c = document.querySelector('canvas[data-scene="intro"]') as HTMLCanvasElement;
     const o = document.createElement('canvas');
@@ -82,7 +109,7 @@ test('without webgl the poster shows and there are no uncaught errors', async ({
     if (m.type() === 'error') consoleErrors.push(m.text());
   });
   await page.goto('/es/');
-  await expect(page.locator('img[data-intro-poster]')).toBeVisible({ timeout: 8000 });
+  await expect(page.locator('img[data-intro-poster]')).toBeVisible({ timeout: READY_MS });
   await expect(page.locator(CANVAS)).toBeHidden();
   await expect(page.locator(CANVAS)).not.toHaveAttribute('data-ready', 'true');
   await page.waitForTimeout(500);
@@ -113,9 +140,8 @@ for (const vp of VIEWPORTS) {
       test.skip(info.project.name !== 'chromium', 'viewport is fixed per test; one project is enough');
       test.setTimeout(60_000);
       await page.goto('/es/?introDebug');
-      await expect(page.locator(CANVAS)).toHaveAttribute('data-ready', 'true', { timeout: 8000 });
-      await page.waitForFunction(() => !!(window as unknown as { __intro?: IntroDebug }).__intro);
-      await page.evaluate(() => (window as unknown as { __intro: IntroDebug }).__intro.done);
+      await expect(page.locator(CANVAS)).toHaveAttribute('data-ready', 'true', { timeout: READY_MS });
+      await skipToEnd(page);
       const r = await page.evaluate(() => {
         const d = (window as unknown as { __intro: IntroDebug }).__intro;
         const c = document.querySelector('canvas[data-scene="intro"]') as HTMLCanvasElement;
@@ -148,9 +174,8 @@ for (const vp of VIEWPORTS) {
       test.skip(info.project.name !== 'chromium', 'viewport is fixed per test; one project is enough');
       test.setTimeout(60_000);
       await page.goto('/es/?introDebug');
-      await expect(page.locator(CANVAS)).toHaveAttribute('data-ready', 'true', { timeout: 8000 });
-      await page.waitForFunction(() => !!(window as unknown as { __intro?: IntroDebug }).__intro);
-      await page.evaluate(() => (window as unknown as { __intro: IntroDebug }).__intro.done);
+      await expect(page.locator(CANVAS)).toHaveAttribute('data-ready', 'true', { timeout: READY_MS });
+      await skipToEnd(page);
 
       const settle = (target: number) =>
         page.waitForFunction((t) => Math.abs((window as unknown as { __intro: IntroDebug }).__intro.follow().x - t) < 0.02, target);
@@ -199,10 +224,18 @@ for (const vp of VIEWPORTS) {
   });
 }
 
+test('natural travelling ends on its own (no skip), even under load', async ({ page }, info) => {
+  test.skip(info.project.name !== 'chromium', 'one project is enough');
+  test.setTimeout(120_000);
+  await page.goto('/es/?introDebug');
+  await expect(page.locator(CANVAS)).toHaveAttribute('data-ready', 'true', { timeout: READY_MS });
+  await page.waitForFunction(() => (window as unknown as { __intro?: { isDone(): boolean } }).__intro?.isDone() === true, undefined, { timeout: 90_000 });
+});
+
 test('?fps: overlay shows fps + quality, in its own chunk', async ({ page }) => {
   await page.goto('/es/?fps');
   const o = page.locator('[data-fps-overlay]');
-  await expect(o).toHaveText(/\d+ fps · (high|low|reduced)/, { timeout: 8000 });
+  await expect(o).toHaveText(/\d+ fps · (high|low|reduced)/, { timeout: READY_MS });
   await expect(o).toHaveAttribute('aria-hidden', 'true');
 });
 
@@ -210,7 +243,7 @@ test('no ?fps: overlay chunk never requested', async ({ page }) => {
   const reqs: string[] = [];
   page.on('request', (r) => reqs.push(r.url()));
   await page.goto('/es/');
-  await expect(page.locator(CANVAS)).toHaveAttribute('data-ready', 'true', { timeout: 8000 });
+  await expect(page.locator(CANVAS)).toHaveAttribute('data-ready', 'true', { timeout: READY_MS });
   expect(reqs.filter((u) => /fpsOverlay/i.test(u))).toEqual([]);
   await expect(page.locator('[data-fps-overlay]')).toHaveCount(0);
 });
