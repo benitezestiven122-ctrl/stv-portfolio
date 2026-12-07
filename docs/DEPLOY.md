@@ -44,17 +44,12 @@ Requisitos: cuenta Cloudflare gratuita, Node >= 22.
    ```
    npx wrangler login
    ```
-4. Crea el proyecto (solo la primera vez):
-   ```
-   npx wrangler pages project create stv-motions --production-branch=main
-   ```
-   Si el nombre `stv-motions` esta ocupado, usa otro y cambialo tambien en `wrangler.toml`. La URL sera `https://<nombre>.pages.dev`; ponla en `PUBLIC_SITE_URL` y vuelve al paso 2.
-5. Publica en produccion:
+4. Publica (la primera vez crea el Worker `stv-motions`):
    ```
    npx wrangler deploy
    ```
-   Con otra rama (`--branch=preview`) se publica una preview en `https://preview.<nombre>.pages.dev` sin tocar produccion.
-6. Comprueba (seccion "Verificacion").
+   La URL sera `https://stv-motions.<tu-subdominio>.workers.dev`; ponla en `PUBLIC_SITE_URL` y repite pasos 2 y 4.
+5. Comprueba (seccion "Verificacion").
 
 Cada actualizacion: repetir pasos 2 y 5.
 
