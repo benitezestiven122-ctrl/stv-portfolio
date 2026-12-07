@@ -11,3 +11,8 @@ test-results/
 playwright-report/
 
 tests/e2e/__screens__/
+
+# Secretos locales
+.env
+.env.*
+!.env.example

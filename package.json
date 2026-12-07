@@ -16,7 +16,7 @@
     "placeholders": "node scripts/placeholders/fallback.mjs && node scripts/placeholders/videos.mjs"
   },
   "dependencies": {
-    "@astrojs/react": "latest",
+    "@astrojs/react": "^7.1.9",
     "@astrojs/sitemap": "^3.7.7",
     "@types/three": "^0.173.0",
     "astro": "^7.4.13",
