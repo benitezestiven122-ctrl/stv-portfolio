@@ -1,9 +1,9 @@
 # Deploy en Cloudflare Pages (plan gratuito)
 
-Sitio estatico (Astro `output: 'static'`) -> carpeta `dist/`. Proyecto Pages: `stv-motions` (`wrangler.toml`).
+Sitio estatico (Astro `output: 'static'`) -> carpeta `dist/`, publicado como Worker con assets estaticos (`wrangler.toml`: `[assets] directory = "./dist"`, nombre `stv-motions`). Comando de deploy: `npx wrangler deploy` (no `wrangler pages deploy`).
 
 Ya preparado en el repo:
-- `wrangler.toml`: nombre del proyecto y `pages_build_output_dir = "./dist"`.
+- `wrangler.toml`: nombre `stv-motions`, assets en `./dist`, 404 propio (`not_found_handling = "404-page"`).
 - `public/_redirects`: `/` -> `/es/` (301).
 - `public/_headers`: cabeceras de seguridad y cache (`/_astro/*` inmutable).
 - `src/pages/404.astro` -> `dist/404.html` (Pages lo sirve en rutas inexistentes).
@@ -51,7 +51,7 @@ Requisitos: cuenta Cloudflare gratuita, Node >= 22.
    Si el nombre `stv-motions` esta ocupado, usa otro y cambialo tambien en `wrangler.toml`. La URL sera `https://<nombre>.pages.dev`; ponla en `PUBLIC_SITE_URL` y vuelve al paso 2.
 5. Publica en produccion:
    ```
-   npx wrangler pages deploy dist --branch=main
+   npx wrangler deploy
    ```
    Con otra rama (`--branch=preview`) se publica una preview en `https://preview.<nombre>.pages.dev` sin tocar produccion.
 6. Comprueba (seccion "Verificacion").
